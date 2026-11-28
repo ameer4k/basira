@@ -25,7 +25,7 @@ import numpy as np
 from audio import Audio
 from brain import Brain
 from common import (ARUCO_DICT, CACHE, MODELS, ROOT, box_center, box_contains, diagram_to_sheet, load_elements,
-                    load_meta, marker_sheet_corners, sheet_to_diagram)
+                    load_meta, marker_sheet_corners, open_camera, sheet_to_diagram)
 
 MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
              "hand_landmarker/float16/latest/hand_landmarker.task")
@@ -80,8 +80,7 @@ class Source:
                 raise SystemExit(f"Cannot open camera source {spec}")
 
     def _open(self):
-        spec = self.spec
-        self.cap = cv2.VideoCapture(int(spec) if spec.isdigit() else spec)
+        self.cap = open_camera(self.spec)
         self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
         self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
 

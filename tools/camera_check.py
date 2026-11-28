@@ -13,7 +13,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-from common import ARUCO_DICT  # noqa: E402
+from common import ARUCO_DICT, open_camera  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--list", action="store_true")
@@ -22,7 +22,7 @@ a = ap.parse_args()
 
 if a.list:
     for i in range(6):
-        cap = cv2.VideoCapture(i)
+        cap = open_camera(str(i))
         ok, f = cap.read()
         print(f"camera {i}: {'OK ' + str(f.shape[1]) + 'x' + str(f.shape[0]) if ok else 'none'}")
         cap.release()

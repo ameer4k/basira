@@ -2,8 +2,16 @@
 import json
 import os
 import pathlib
+import sys
 
 import cv2
+
+# Windows consoles may not be UTF-8: never crash on printing Arabic.
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:  # noqa: BLE001
+        pass
 
 ROOT = pathlib.Path(__file__).resolve().parent
 SHEETS = ROOT / "sheets"
@@ -17,6 +25,15 @@ MARKER_IDS = (0, 1, 2, 3)  # top-left, top-right, bottom-right, bottom-left
 
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
 GEMINI_ANNOTATE_MODEL = os.environ.get("GEMINI_ANNOTATE_MODEL", GEMINI_MODEL)
+
+
+def open_camera(spec):
+    """Camera index ('0') or stream URL. DirectShow on Windows opens webcams much faster."""
+    if str(spec).isdigit():
+        if sys.platform == "win32":
+            return cv2.VideoCapture(int(spec), cv2.CAP_DSHOW)
+        return cv2.VideoCapture(int(spec))
+    return cv2.VideoCapture(spec)
 
 
 def sheet_paths(name):

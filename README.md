@@ -3,6 +3,8 @@
 > **Easiest: double-click `Basira.bat` (Windows) or run `python gui.py`**: one window for setup, diagrams (AI labelling, review, print), running Basira, and evidence.
 >
 > **Team: start with [AGENTS.md](AGENTS.md), then your role brief in `docs/roles/`.** Judging criteria: [docs/JUDGING.md](docs/JUDGING.md).
+>
+> **Testing (every laptop, after every `git pull`): [docs/TESTING.md](docs/TESTING.md)**: double-click `ready_check.bat`, then `phone_mode.bat` (DroidCam) or `Basira.bat`.
 
 The student puts a finger on a printed diagram. The camera (Ray-Ban Meta glasses, phone or webcam) sees the page and the finger. Basira names what's under the finger, explains it, and can guide the finger to any part ("وين البطارية؟") with voice and parking-sensor beeps.
 

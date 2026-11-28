@@ -3,6 +3,7 @@ mediapipe>=0.10.14
 numpy
 google-genai
 edge-tts
-pygame>=2.1
+pygame>=2.1; python_version < "3.14"
+pygame-ce>=2.5.6; python_version >= "3.14"  # drop-in fork; pygame has no Python 3.14 wheels
 sounddevice
 mss

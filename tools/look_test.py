@@ -32,7 +32,8 @@ FAKE_ANSWER = {"transcript": "", "kind": "slide", "title": "Ohm's Law",
                "text": "Ohm's Law\nV = I x R", "series": [2, 4, 6, 8, 10]}
 
 
-def session(frame, keys, finger, max_s, looker_fn=None, ask_fn=None, extra=None, converse=False, level=None):
+def session(frame, keys, finger, max_s, looker_fn=None, ask_fn=None, extra=None, converse=False, level=None,
+            listen_always=False):
     said, beeps, calls = [], [], {"look": [], "ask": [], "duck": [], "rec": 0}
 
     class FakeAudio:
@@ -73,7 +74,7 @@ def session(frame, keys, finger, max_s, looker_fn=None, ask_fn=None, extra=None,
     try:
         args = types.SimpleNamespace(sheet="sample_circuit", source="0", region=None, flip=False, audio_device=None,
                                      announce_delay=0.25, dwell=1.5, mic=None, palm_ask=True, duck_call=False,
-                                     converse=converse)
+                                     converse=converse, listen_always=listen_always)
         app = tracker.Basira(args)
 
         def fake_look(fr, mode, wav=None, mime="audio/wav", history="", scene=None):
@@ -98,7 +99,7 @@ def session(frame, keys, finger, max_s, looker_fn=None, ask_fn=None, extra=None,
             calls["rec"] += 1
 
         app.brain.start_recording = start_rec
-        app.brain.stop_recording = lambda: b"RIFFfakewav"
+        app.brain.stop_recording = lambda start_offset=0.0: b"RIFFfakewav"
         if level:
             app.brain.level = lambda seconds=0.25: level(time.time() - app.rec_t0)
 
@@ -267,6 +268,48 @@ for p in set((ROOT / "logs").glob("*")) - notes_before:
 app, said, beeps, calls, ev = session(sheet_frame, {}, lambda a, t: [], 2.0)
 check("sheet in view: announced once («لقيت رسمة جاهزة: …»)",
       said.count(tracker.sheet_found_text(app.data)) == 1, str([x for x in said if "رسمة" in x]))
+
+# 12) ALWAYS LISTENING: no key, no gesture; the student just talks, in any words
+app, said, beeps, calls, ev = session(SLIDE, {}, lambda a, t: [], 7.0, listen_always=True, level=speech_then_silence)
+check("always listening: a spoken request is answered with no key and no gesture",
+      len(calls["look"]) >= 1 and calls["look"][0][0] == "question" and calls["look"][0][1], str(calls["look"][:1]))
+check("always listening: keeps listening after the answer (second request handled)", len(calls["look"]) >= 2,
+      str(len(calls["look"])))
+check("always listening: no «can't see the paper» message when looking at a slide",
+      not any("الرسمة منيح" in x or "الورقة" in x for x in said), str([x for x in said if "ورق" in x or "رسمة" in x]))
+for p in set((ROOT / "logs").glob("*")) - notes_before:
+    p.unlink()
+
+app, said, beeps, calls, ev = session(SLIDE, {}, lambda a, t: [], 12.0, listen_always=True, level=lambda dt: 10.0)
+check("always listening: silence -> nothing sent, no chatter", not calls["look"] and tracker.PHRASES["bye"] not in said,
+      str(said[-3:]))
+
+
+def ignore_fn(mode, fr):
+    return {"transcript": "(two people chatting)", "speech": "", "ignore": True, "kind": "other", "series": []}
+
+
+app, said, beeps, calls, ev = session(SLIDE, {}, lambda a, t: [], 4.0, listen_always=True, level=speech_then_silence,
+                                      looker_fn=ignore_fn)
+check("always listening: background talk is ignored (stays quiet)", any(e["ev"] == "ignored" for e in ev)
+      and said[-1] != "", str([e["ev"] for e in ev][-4:]))
+for p in set((ROOT / "logs").glob("*")) - notes_before:
+    p.unlink()
+
+
+def finger_on_bulb(app_, t):
+    if t < 0.5:
+        return []
+    from common import box_center, diagram_to_sheet
+    el = next(e for e in app_.els if e["id"] == "bulb")
+    sx, sy = diagram_to_sheet(box_center(el["box_2d"]), meta)
+    x, y = cv2.perspectiveTransform(np.float32([[[sx, sy]]]), M)[0][0]
+    return [{"x": float(x), "y": float(y), "pointing": True, "open": False, "score": 2.0}]
+
+
+app, said, beeps, calls, ev = session(sheet_frame, {}, finger_on_bulb, 3.0, listen_always=True,
+                                      level=lambda dt: 10.0)
+check("always listening: touch exploration still names parts while listening", "المصباح" in said, str(said[-4:]))
 
 # 10) memory not enough -> Basira looks again with the image by itself
 def needs(mode, fr):

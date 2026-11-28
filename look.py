@@ -54,7 +54,10 @@ Return ONLY JSON:
   "speech": "what Basira says aloud, in Arabic",
   "text": "the important visible text, verbatim and short (original language)",
   "series": [],
-  "need_image": false}}
+  "need_image": false,
+  "ignore": false}}
+"ignore": true (and speech "") ONLY if the audio is clearly NOT the student talking to you: silence, noise, other
+people talking to each other, or a lecturer / TV in the background. Basira listens all the time, so this matters.
 "need_image": true ONLY if you were given scene notes instead of an image and they are not enough to answer.
 "series": ONLY if the image contains a line chart or bar chart, up to 24 numbers giving its data from left to right
 (read as accurately as possible, same order as the x-axis); otherwise an empty list."""

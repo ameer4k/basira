@@ -19,6 +19,7 @@ Look mode (look.py, any slide / board / page / chart, needs internet):
   --palm-ask: hold an OPEN HAND up to ask (speak while it is open, lower it to send) - hands-free for blind users
   --mic "Stereo Mix": listen through the glasses call    --duck-call: keep the call muted except while listening (no echo)
   --converse: after each answer Basira listens again by itself (talk back and forth; silence ends the conversation)
+  --listen-always: Basira listens to the student's voice ALL the time (no key, no gesture): just talk to her.
 Any prepared sheet is recognised automatically (they all share the same corner markers; the drawing tells them apart).
 Every session is logged to logs/session-*.jsonl -> python tools/report.py for test evidence.
 """
@@ -296,7 +297,11 @@ class Basira:
         self.sheet_announced = None   # tell the student once when a prepared diagram comes into view
         self.listen_wait = 6.0        # seconds of silence before an automatic listen gives up
         self.last_tick = 0.0
-        if self.ducker.ok:
+        self.listen_always = getattr(args, "listen_always", False)
+        self.call_mute_state = None
+        self.floor = 150.0
+        self.first_voice = 0.0
+        if self.ducker.ok and not self.listen_always:
             print("[call audio] call muted on the laptop except while listening:", self.ducker.call_muted(True))
         self.results = queue.Queue()
         self.recording = False
@@ -331,7 +336,9 @@ class Basira:
         self.learn = Learning(self)  # quiz / connections / tour / graph sound (learn.py)
         self.audio.prefetch(speech_texts(self.data) + self.learn.speech_texts())
         self.audio.say(PHRASES["welcome"])
-        if self.converse:
+        if self.listen_always:
+            pass  # greet, then always_tick listens to the student's voice all the time
+        elif self.converse:
             self.follow_up = True  # open the conversation: greet, then listen for what the student needs
             self.listen_wait = 8.0  # more time after the greeting (to pick up the paper, turn to the slide...)
         else:
@@ -448,6 +455,9 @@ class Basira:
         print("[student]", r.get("transcript"), "->", r.get("intent"), r.get("target_id"))
         self.log("answer", transcript=r.get("transcript"), intent=r.get("intent"),
                  target=r.get("target_id"), latency=r.get("_latency"))
+        if r.get("intent") == "ignore" or not (r.get("speech") or r.get("target_id")):
+            self.log("ignored", transcript=r.get("transcript"))  # background talk / noise: stay quiet
+            return
         self.convo.add("student", r.get("transcript"))
         self.convo.add("basira", r.get("speech"))
         intent = r.get("intent")
@@ -461,6 +471,8 @@ class Basira:
         self.audio.say(r.get("speech", ""), interrupt=True)
 
     def toggle_record(self):
+        if self.recording and self.auto_rec and self.listen_always:
+            self.discard_listen()  # a manual question (SPACE) replaces the background listening
         if not self.recording:
             self.audio.stop()
             if self.ducker.ok:
@@ -472,9 +484,12 @@ class Basira:
             return
         self.recording = False
         wav = self.brain.stop_recording()
-        if self.ducker.ok:
+        if self.ducker.ok and not self.listen_always:
             self.ducker.call_muted(True)
         self.audio.beep(440, 0.08)
+        self.dispatch_question(wav)
+
+    def dispatch_question(self, wav):
         if not wav:
             return
         # a prepared sheet in view -> diagram tutor; anything else (slide, board, page...) -> look at the camera image
@@ -531,6 +546,9 @@ class Basira:
             print("[look]", r["error"])
             self.log("error", where="look", msg=str(r["error"])[:300])
             self.audio.say(SAY_FAIL, interrupt=True)
+            return
+        if r.get("ignore") or (r.get("_mode") == "question" and not r.get("speech")):
+            self.log("ignored", transcript=r.get("transcript"))  # background talk / noise: stay quiet
             return
         if r.get("_reuse") and r.get("need_image"):  # memory wasn't enough: look again with the image
             self.log("look_refresh")
@@ -618,6 +636,61 @@ class Basira:
             self.audio.say(PHRASES["bye"])
             self.log("conversation_end")
 
+    # ----- always listening: the student just talks, any phrasing, any time
+    def user_talking(self):
+        return self.recording and (not self.auto_rec or self.heard)
+
+    def start_listen(self):
+        self.brain.start_recording()
+        self.recording, self.auto_rec, self.heard = True, True, False
+        self.rec_t0 = time.time()
+
+    def discard_listen(self):
+        self.brain.stop_recording()
+        self.recording = self.auto_rec = self.heard = False
+
+    def send_listen(self):
+        offset = max(0.0, self.first_voice - self.rec_t0 - 0.4)  # keep 0.4 s before the first word
+        wav = self.brain.stop_recording(start_offset=offset)
+        self.recording = self.auto_rec = self.heard = False
+        self.audio.beep(440, 0.05, 0.2)  # "got it"
+        self.log("heard", seconds=round(self.last_voice - self.first_voice, 2))
+        self.dispatch_question(wav)
+
+    def always_tick(self, now):
+        speaking = self.audio.speaking()
+        if speaking:
+            self.last_speaking = now
+        if self.ducker.ok and speaking != self.call_mute_state:  # call muted only while Basira talks (no echo)
+            self.ducker.call_muted(speaking)
+            self.call_mute_state = speaking
+        busy = speaking or self.pending or now - self.last_speaking < 0.4
+        if self.recording and self.auto_rec and busy and not self.heard:
+            self.discard_listen()  # never record Basira's own voice or ticks
+            return
+        if busy or (self.recording and not self.auto_rec):
+            return
+        if not self.recording:
+            self.start_listen()
+            return
+        lvl = self.brain.level()
+        if now - self.rec_t0 < 0.25:
+            return
+        thr = max(350.0, 2.5 * self.floor)
+        if lvl > thr:
+            if not self.heard:
+                self.first_voice = now
+            self.heard, self.last_voice = True, now
+        elif not self.heard:
+            self.floor = 0.97 * self.floor + 0.03 * lvl  # learn the background noise
+        if self.heard and (now - self.last_voice > 1.0 or now - self.first_voice > 20):
+            if self.last_voice - self.first_voice < 0.35:
+                self.discard_listen()  # a click or a cough, not a sentence
+            else:
+                self.send_listen()
+        elif not self.heard and now - self.rec_t0 > 10:
+            self.discard_listen()  # nothing said: restart quietly (keeps the recording short)
+
     def palm_tick(self, tips, now):
         """Hands-free asking: hold an open hand up ~0.8 s -> listening; lower/close it -> the question is sent."""
         open_now = any(t.get("open") for t in tips)
@@ -697,25 +770,26 @@ class Basira:
                     eid = self.hit(*pos)
                 else:
                     self.ema = None
-            elif tips and not self.recording and now - self.page.last_seen > 3 and not self.page_lost_said and self.page.last_seen:
-                self.audio.say(PHRASES["no_page"])
-                self.page_lost_said = True
+            # no "can't see the paper" message: Basira expects anything in front of the camera (slides, pages, ...)
 
             if self.palm_ask:
                 self.palm_tick(tips, now)
-            self.converse_tick(now)
+            if self.listen_always:
+                self.always_tick(now)
+            else:
+                self.converse_tick(now)
             if self.pending and not self.audio.speaking() and now - self.last_tick > 1.5:
                 self.last_tick = now  # soft tick while waiting for the AI: the student knows Basira is working
                 self.audio.beep(520, 0.03, 0.12)
-            if self.target and not self.recording:
+            if self.target and not self.user_talking():
                 self.guide(pos, eid, now)
-            elif self.learn.busy() and not self.recording:  # quiz: the student answers by touch, names are not announced
+            elif self.learn.busy() and not self.user_talking():  # quiz: the student answers by touch
                 self.learn.update(pos, eid, now)
-            elif not self.recording:
+            elif not self.user_talking():
                 self.explore(eid, now)
             self.learn.tick(pos, eid, now)  # tour progression + graph sound
 
-            while not self.recording and not self.results.empty():  # never talk while listening
+            while not self.user_talking() and not self.results.empty():  # never talk while the student talks
                 self.pending = max(0, self.pending - 1)
                 self.handle_result(self.results.get())
                 self.palm_block = time.time() + 2.5
@@ -788,6 +862,7 @@ if __name__ == "__main__":
     ap.add_argument("--mic", help='input device name part, e.g. "Stereo Mix" to listen through the glasses call')
     ap.add_argument("--palm-ask", action="store_true", help="hold an open hand up to ask a question (hands-free)")
     ap.add_argument("--converse", action="store_true", help="after each answer, listen again (talk back and forth)")
+    ap.add_argument("--listen-always", action="store_true", help="listen to the student's voice all the time")
     ap.add_argument("--duck-call", action="store_true",
                     help="keep the call muted on the laptop except while listening (no echo with Stereo Mix)")
     Basira(ap.parse_args()).run()

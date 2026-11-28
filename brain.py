@@ -41,7 +41,7 @@ The prepared diagram above may or may not be what they are asking about. Decide 
 Listen to the student's spoken question (Arabic, probably Palestinian dialect) and return ONLY JSON:
 {{
   "transcript": "what the student said",
-  "intent": "find" (wants to locate an element) | "explain_all" (wants the whole diagram explained) | "connections" (asks what a part is connected to / what is next to it, e.g. "شو موصول فيها؟" "وين بيروح هاد السلك؟") | "quiz" (wants to be tested, e.g. "اختبرني" "اسألني أسئلة") | "answer" (any other question) | "stop" (cancel guidance),
+  "intent": "find" (wants to locate an element) | "explain_all" (wants the whole diagram explained) | "connections" (asks what a part is connected to / what is next to it, e.g. "شو موصول فيها؟" "وين بيروح هاد السلك؟") | "quiz" (wants to be tested, e.g. "اختبرني" "اسألني أسئلة") | "answer" (any other question or request) | "stop" (cancel guidance) | "ignore" (the audio is NOT the student talking to you: silence, noise, other people talking to each other, a lecture or TV in the background; then speech must be ""),
   "target_id": "element id when intent is find, or when intent is connections and the student names a part; else null",
   "speech": "your spoken reply"
 }}
@@ -100,7 +100,8 @@ class Brain:
                                           callback=cb)
         self._stream.start()
 
-    def stop_recording(self):
+    def stop_recording(self, start_offset=0.0):
+        """Stop and return a WAV. start_offset (s) drops leading silence (always-listening mode)."""
         if self._stream is None:
             return None
         self._stream.stop()
@@ -110,6 +111,8 @@ class Brain:
             if not self._frames:
                 return None
             pcm = np.concatenate(self._frames)
+        if start_offset > 0:
+            pcm = pcm[int(start_offset * self._sr):]
         if pcm.ndim > 1 and pcm.shape[1] > 1:  # stereo device -> mono
             pcm = pcm.astype(np.int32).mean(axis=1).astype(np.int16)
         buf = io.BytesIO()

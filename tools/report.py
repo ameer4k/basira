@@ -11,6 +11,7 @@ root = pathlib.Path(__file__).resolve().parents[1]
 files = sorted(glob.glob(str(root / "logs" / "session-*.jsonl")))
 finds, started, lat, announces = [], 0, [], 0
 quiz_answers, quiz_rounds, tours, connections = [], [], 0, 0
+confusions = {}
 for f in files:
     for line in open(f, encoding="utf-8"):
         e = json.loads(line)
@@ -26,6 +27,9 @@ for f in files:
             quiz_answers.append(e)
         elif e["ev"] == "quiz_end" and not e.get("stopped"):
             quiz_rounds.append(e)
+        elif e["ev"] == "quiz_wrong":
+            k = (e["el"], e["touched"], e["kind"])
+            confusions[k] = confusions.get(k, 0) + 1
         elif e["ev"] == "tour_start":
             tours += 1
         elif e["ev"] == "connections":
@@ -48,3 +52,7 @@ if quiz_answers:  # learning evidence (learn.py quiz: the student answers by tou
         print("quiz rounds finished: " + ", ".join(f"{r['ok']}/{r['total']}" for r in quiz_rounds))
 if tours or connections:
     print(f"guided tours: {tours}   'connected to' questions: {connections}")
+if confusions:  # what students mix up -> what the teacher should revise (each wrong answer was explained)
+    top = sorted(confusions.items(), key=lambda kv: -kv[1])[:5]
+    print("most common mistakes (each explained by Basira): " + "; ".join(
+        f"{'find' if k[2] == 'find' else 'connected to'} {k[0]} -> touched {k[1]} x{n}" for k, n in top))

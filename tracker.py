@@ -235,6 +235,7 @@ class Basira:
         self.announce_delay = args.announce_delay
         self.dwell = args.dwell
         self.writer = None
+        self.ai_calls = 0
         self.find_t0 = None
         self.find_via = None
         self.fps = 0.0
@@ -394,6 +395,8 @@ class Basira:
         self.audio.say(PHRASES["thinking"])
         cur = self.cur
 
+        self.ai_calls += 1  # shown on screen: the only live AI use is a spoken question
+
         def work():
             try:
                 t0 = time.time()
@@ -432,6 +435,7 @@ class Basira:
         status += f"  {self.fps:4.1f}fps"
         cv2.rectangle(frame, (0, 0), (frame.shape[1], 36), (0, 0, 0), -1)
         cv2.putText(frame, status, (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
+        self.learn.draw(frame, self.page if self.page.H is not None else None)  # traced "why" + AI-call counter
 
     def run(self):
         win = "Basira"

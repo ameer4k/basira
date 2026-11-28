@@ -150,6 +150,51 @@ class Relations:
                         out.append(c)
         return out
 
+    def path(self, a, b):
+        """Shortest chain of real parts from a to b (both included), following connections. [] if none."""
+        a, b = self.component(a) or a, self.component(b) or b
+        prev, queue = {a: None}, [a]
+        while queue:
+            cur = queue.pop(0)
+            if cur == b:
+                out = []
+                while cur is not None:
+                    out.append(cur)
+                    cur = prev[cur]
+                return out[::-1]
+            for n in self.connected(cur):
+                if n not in prev:
+                    prev[n] = cur
+                    queue.append(n)
+        return []
+
+    def paths(self, a, b, limit=2):
+        """All shortest chains from a to b (up to `limit`): in a loop circuit there are two sides."""
+        a, b = self.component(a) or a, self.component(b) or b
+        dist, parents, queue = {a: 0}, {a: []}, [a]
+        while queue:
+            cur = queue.pop(0)
+            for n in self.connected(cur):
+                if n not in dist:
+                    dist[n], parents[n] = dist[cur] + 1, [cur]
+                    queue.append(n)
+                elif dist[n] == dist[cur] + 1:
+                    parents[n].append(cur)
+        if b not in dist:
+            return []
+        out = []
+
+        def walk(node, tail):
+            if len(out) >= limit:
+                return
+            if node == a:
+                out.append([a] + tail)
+                return
+            for p in parents[node]:
+                walk(p, [node] + tail)
+        walk(b, [])
+        return out
+
     def tour(self, start=None):
         """Every part once, following connections (depth-first). Circuits start at the battery and go first
         towards the part nearest its + terminal (conventional current)."""
@@ -246,6 +291,63 @@ class Learning:
         verb = ("موصولة مع" if fem else "موصول مع") if self.rel.has_connectors else ("جنبها" if fem else "جنبه")
         return f"{self.lab(eid)} {verb} {join_ar(self.lab(o) for o in out)}."
 
+    def en(self, eid):
+        return self.rel.els[eid].get("label_en", eid)
+
+    def _pos(self, eid):
+        """Where a part is on the page, in words (same orientation the finger feels)."""
+        x, y = box_center(self.rel.els[eid]["box_2d"])
+        v = "فوق" if y < 333 else "تحت" if y > 666 else ""
+        h = "على الشمال" if x < 333 else "على اليمين" if x > 666 else ""
+        if v and h:
+            return f"{v} {h}", f"{'top' if v == 'فوق' else 'bottom'} {'left' if x < 333 else 'right'}"
+        if v:
+            return f"{v} بالنص", f"{'top' if v == 'فوق' else 'bottom'} centre"
+        if h:
+            return h, "left" if x < 333 else "right"
+        return "بالنص", "centre"
+
+    def where_text(self, eid):
+        """Why-feedback for a wrong find answer: where the right part is and what it sits between."""
+        pos, _ = self._pos(eid)
+        par = self.rel.parent.get(eid)
+        if par:
+            sib = next((c for c, p in self.rel.parent.items() if p == par and c != eid), None)
+            rel = ""
+            if sib:
+                (x1, y1), (x2, y2) = box_center(self.rel.els[eid]["box_2d"]), box_center(self.rel.els[sib]["box_2d"])
+                side = ("تحت" if y1 > y2 else "فوق") if abs(y1 - y2) >= abs(x1 - x2) else ("يمين" if x1 > x2 else "شمال")
+                rel = f"، {side} {self.lab(sib)}"
+            return f"{self.lab(eid)} جزء من {self.lab(par)}{rel}."
+        if self.rel.has_connectors:
+            near = self.rel.connected(eid)
+        else:
+            near = [n for n in sorted(self.rel.adj[eid]) if n not in self.rel.connector]
+        rel = ""
+        if len(near) == 2:
+            rel = f"، بين {self.lab(near[0])} و{self.lab(near[1])}"
+        elif near:
+            rel = f"، جنب {self.lab(near[0])}"
+        return f"{self.lab(eid)} {pos}{rel}."
+
+    def not_conn_text(self, target, touched):
+        """Why-feedback for a wrong connection answer: the real chain of parts between the two."""
+        t, x = self.rel.component(target) or target, self.rel.component(touched) or touched
+        if t == x:
+            if self.lab(t).endswith("ة"):
+                return f"هاي {self.lab(t)} نفسها. بدنا قطعة موصولة فيها."
+            return f"هاد {self.lab(t)} نفسه. بدنا قطعة موصولة فيه."
+        chains = self.rel.paths(t, x)
+        fem = self.lab(x).endswith("ة")
+        verb = "مش موصولة مباشرة مع" if fem else "مش موصول مباشرة مع"
+        if len(chains) >= 2 and all(len(c) > 2 for c in chains):  # a loop: there is something on both sides
+            a, b = (join_ar(self.lab(m) for m in c[1:-1]) for c in chains[:2])
+            return f"{self.lab(x)} {verb} {self.lab(t)}، بينهم {a} من جهة، و{b} من الجهة التانية."
+        chain = chains[0] if chains else []
+        if len(chain) > 2:
+            return f"{self.lab(x)} {verb} {self.lab(t)}، بينهم {join_ar(self.lab(m) for m in chain[1:-1])}."
+        return f"{self.lab(x)} {'مش موصولة مع' if fem else 'مش موصول مع'} {self.lab(t)}."
+
     def correct_text(self, eid):
         return f"{P['correct']} هاد {self.lab(eid)}."
 
@@ -261,6 +363,10 @@ class Learning:
             t += [self.lab(i), self.connections_text(i), self.q_find(i), self.correct_text(i), self.wrong_text(i)]
         for c in self.rel.components():
             t.append(self.q_conn(c))
+            if self.rel.has_connectors:  # connection questions only exist in wired diagrams
+                t += [self.not_conn_text(c, x) for x in self.rel.components()]
+        finds = self.rel.components() + list(self.rel.parent)
+        t += [self.where_text(e) for e in finds]
         t += [self.score_text(k, n) for n in range(1, QUIZ_LEN + 1) for k in range(n + 1)]
         return t
 
@@ -312,7 +418,13 @@ class Learning:
             return
         text = self.connections_text(eid)
         self.app.audio.say(text, interrupt=True)
-        self.app.log("connections", el=eid, out=self.rel.connected(eid))
+        out = self.rel.connected(eid)
+        self.app.log("connections", el=eid, out=out)
+        # draw a star from the part to everything it connects to
+        star = []
+        for o in out:
+            star += [eid, o]
+        self.highlight(star or [eid], time.time(), f"{self.en(eid)} connected to: {', '.join(self.en(o) for o in out) or '-'}")
 
     # ----- tour
     def start_tour(self, start=None):
@@ -365,7 +477,8 @@ class Learning:
         if not qs:
             return
         self.quiz = {"qs": qs, "i": -1, "ok": 0, "asked_at": 0.0, "rest_el": None, "rest_since": 0.0,
-                     "judged": None, "attempts": 0, "hinted": False, "helped": False, "next_at": time.time()}
+                     "judged": None, "attempts": 0, "hinted": False, "helped": False, "next_at": time.time(),
+                     "confusions": [], "results": [], "started": time.strftime("%H:%M")}
         self.app.audio.say(P["quiz_intro"], interrupt=True)
         self.app.log("quiz_start", n=len(qs), questions=[f"{k}:{e}" for k, e in qs])
 
@@ -383,14 +496,102 @@ class Learning:
             total = len(q["qs"])
             self.app.audio.say(self.score_text(q["ok"], total))
             self.app.log("quiz_end", ok=q["ok"], total=total, stopped=False)
+            self.teacher_summary(q)
             self.quiz = None
             return
         kind, eid = q["qs"][q["i"]]
         q.update(asked_at=now, rest_el=None, judged=None, attempts=0, hinted=False, helped=False, next_at=None,
-                 nudged=False)
+                 nudged=False, confusions=[])
         if q["i"] > 0:
             self.app.audio.say(P["next"])
         self.app.audio.say(self.q_find(eid) if kind == "find" else self.q_conn(eid))
+
+    def explain_wrong(self, kind, target, touched, pos):
+        """Wrong answer -> say WHY, from the diagram's structure (no AI), and show the reasoning on screen."""
+        audio, now = self.app.audio, time.time()
+        audio.say(self.wrong_text(touched), interrupt=True)
+        if kind == "find":
+            audio.say(self.where_text(target))
+            _, pos_en = self._pos(target)
+            self.highlight([touched, target], now, f"WHY: touched {self.en(touched)}; the answer {self.en(target)} "
+                                                   f"is at the {pos_en}")
+            reason = "position"
+        else:
+            audio.say(self.not_conn_text(target, touched))
+            chains = self.rel.paths(target, touched)
+            chain = chains[0] + chains[1][::-1][1:] if len(chains) >= 2 else (chains[0] if chains else [])
+            mids = [" + ".join(self.en(m) for m in c[1:-1]) for c in chains[:2] if len(c) > 2]
+            self.highlight(chain or [target, touched], now,
+                           f"WHY: {self.en(self.rel.component(touched) or touched)} is not directly connected to "
+                           f"{self.en(target)}" + (f"; in between: {' (one side), '.join(mids)}"
+                                                   + (" (other side)" if len(mids) > 1 else "") if mids else ""))
+            reason = "path:" + ">".join(chain)
+        audio.say(P["try_again"])
+        self.app.log("quiz_wrong", kind=kind, el=target, touched=touched, reason=reason)
+
+    def teacher_summary(self, q):
+        """Plain-text summary for the teacher: what the student knows and what they confuse."""
+        lines = [f"Basira quiz summary  {time.strftime('%Y-%m-%d %H:%M')}  diagram: {self.data.get('title_ar', '')}",
+                 f"Score: {q['ok']}/{len(q['qs'])} correct without help", ""]
+        for i, r in enumerate(q["results"], 1):
+            ask = f"find {self.en(r['el'])}" if r["kind"] == "find" else f"part connected to {self.en(r['el'])}"
+            res = "correct" if r["correct"] else ("guided by Basira" if r["helped"] else "wrong")
+            conf = f"; first touched {', '.join(self.en(c) for c in r['confused_with'])}" if r["confused_with"] else ""
+            lines.append(f"{i}. {ask}: {res} in {r['seconds']} s{conf}")
+        weak = [r for r in q["results"] if not r["correct"] or r["confused_with"]]
+        lines += ["", "To revise: " + (", ".join(sorted({self.en(r['el']) for r in weak})) if weak else "nothing, all correct")]
+        text = "\n".join(lines)
+        print("\n" + text + "\n")
+        try:
+            from common import ROOT
+            (ROOT / "logs").mkdir(exist_ok=True)
+            path = ROOT / "logs" / time.strftime("quiz-summary-%H%M%S.txt")
+            path.write_text(text + "\n", encoding="utf-8")
+            self.last_summary = path
+        except Exception as e:  # noqa: BLE001
+            print("[summary]", e)
+        self.app.log("quiz_summary", weak=[r["el"] for r in weak])
+
+    # ----- on-screen transparency (for judges and teachers): traced reasoning + AI-call counter
+    def highlight(self, ids, now, why_en):
+        """Light up these parts AND the real wires between consecutive ones (follows the drawn circuit)."""
+        ids = [i for i in ids if i]
+        lit = list(dict.fromkeys(ids))
+        for a, b in zip(ids, ids[1:]):
+            for w in self.rel.connector:
+                if {a, b} <= set(self.rel.connected(w)) and w not in lit:
+                    lit.append(w)
+        self.hl = (lit, now + 6.0)
+        self.why = (why_en, now + 8.0)
+
+    def draw(self, frame, page):
+        import cv2
+
+        now = time.time()
+        h, w = frame.shape[:2]
+        ids, until = getattr(self, "hl", ([], 0))
+        if page is not None and ids and now < until:
+            for i in ids:
+                e = self.rel.els[i]
+                ymin, xmin, ymax, xmax = e["box_2d"]
+                if e.get("line"):
+                    pts = e["line"]
+                elif i in self.rel.connector:  # a wire: draw along its long axis
+                    cy, cx = (ymin + ymax) / 2, (xmin + xmax) / 2
+                    pts = [(xmin, cy), (xmax, cy)] if xmax - xmin >= ymax - ymin else [(cx, ymin), (cx, ymax)]
+                else:
+                    pts = [(xmin, ymin), (xmax, ymin), (xmax, ymax), (xmin, ymax)]
+                fp = np.int32([page.diagram_to_frame(p) for p in pts])
+                cv2.polylines(frame, [fp], len(pts) == 4, (255, 0, 255), 6)
+        why, why_until = getattr(self, "why", ("", 0))
+        calls = getattr(self.app, "ai_calls", 0)
+        foot = f"AI calls this session: {calls}   |   tracking, guidance, quiz and explanations run locally (no AI)"
+        rows = ([why] if why and now < why_until else []) + [foot]
+        top = h - 30 * len(rows) - 8
+        cv2.rectangle(frame, (0, top), (w, h), (0, 0, 0), -1)
+        for k, txt in enumerate(rows):
+            col = (255, 0, 255) if k == 0 and len(rows) == 2 else (180, 255, 180)
+            cv2.putText(frame, txt[:110], (10, top + 24 + 30 * k), cv2.FONT_HERSHEY_SIMPLEX, 0.6, col, 2)
 
     def _correct(self, kind, target, touched):
         if kind == "find":
@@ -404,7 +605,13 @@ class Learning:
         if correct and not q["helped"]:
             q["ok"] += 1
         self.app.log("quiz_answer", el=eid, kind=kind, correct=correct, helped=q["helped"],
-                     attempts=q["attempts"], seconds=round(now - q["asked_at"], 2))
+                     attempts=q["attempts"], seconds=round(now - q["asked_at"], 2), confused_with=q["confusions"])
+        q["results"].append({"kind": kind, "el": eid, "correct": correct and not q["helped"], "helped": q["helped"],
+                             "attempts": q["attempts"], "seconds": round(now - q["asked_at"], 1),
+                             "confused_with": list(q["confusions"])})
+        if correct:
+            self.highlight([eid] if kind == "find" else [eid, self.rel.component(q["judged"])], now,
+                           f"CORRECT: {self.en(eid) if kind == 'find' else self.en(eid) + ' <-> ' + self.en(self.rel.component(q['judged']))}")
         q["next_at"] = now + 0.8
 
     def update(self, pos, eid, now):
@@ -432,8 +639,8 @@ class Learning:
                 return
             if eid not in self.rel.connector:       # resting on a wire is not an answer
                 q["attempts"] += 1
-                audio.say(self.wrong_text(eid), interrupt=True)
-                audio.say(P["try_again"])
+                q["confusions"].append(eid)
+                self.explain_wrong(kind, target, eid, pos)
         waited = now - q["asked_at"]
         if pos is None and waited > HINT_AFTER and not q.get("nudged") and not audio.speaking():
             q["nudged"] = True                       # no finger on the page: no direction to give yet

@@ -10,6 +10,7 @@
 | Tracking the page and the finger | **No AI service**: on-device computer vision (ArUco markers + MediaPipe hand model) | Must be instant, private and work offline |
 | Guidance logic (directions, beeps, "وصلت") | **No AI**: deterministic code | Predictable and testable; it never makes things up |
 | Learning modes: touch quiz, connections, guided tour, graph sound (`learn.py`) | **No AI**: built only from the teacher-checked diagram data | A quiz must never be wrong about the right answer; zero extra AI calls; works offline |
+| Explaining a wrong answer ("why") | **No AI**: the chain of parts in the checked diagram structure, also drawn on screen | Transparent and traceable: every explanation can be checked against the diagram |
 
 ## Accuracy safeguards
 1. **Teacher in the loop:** AI-labelled diagrams are checked once by a teacher or volunteer (review image + editable JSON) before students use them. The checked version is shared with everyone.

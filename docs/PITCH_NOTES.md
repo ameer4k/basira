@@ -36,7 +36,8 @@ Numbers marked ✅ are measured (see `EVIDENCE.md`); ⏳ = fill after today's pe
   - It speaks **Arabic dialect**, works with **any printed page**, and runs on a **phone/webcam or smart glasses**.
 
 ## Slide 5: Demo (30 s)
-- **Live:** blindfold a judge → explore the (raised-line) circuit → ask "وين المقاومة؟" → beeps → "وصلت!" → press T: "وين المفتاح؟" → the judge finds it → "صح!".
+- **Live:** blindfold a judge → explore the (raised-line) circuit → ask "وين المقاومة؟" → beeps → "وصلت!" → press T (quiz) → one **deliberately wrong** answer → Basira explains **why** ("المفتاح مش موصول مباشرة مع المصباح، بينهم المقاومة من جهة، والبطارية من الجهة التانية") while the screen lights up the real wires of that reasoning → turn Wi-Fi off: "AI calls this session: 0", it keeps working.
+- **One line for the jury:** "AI perceives the diagram once and a teacher checks it. Everything the student hears after that is derived from that checked structure, so every sentence is traceable and runs on the laptop."
 - **Backup:** P1's recorded video (`recordings/`), plus screenshots of the review image and the live overlay.
 - **Live today:** page and finger tracking, naming, descriptions, guidance, voice questions, AI labelling, touch quiz, connections, guided tour, graph sound, phone camera over Wi-Fi, glasses via a WhatsApp call (if tested). Everything except voice questions also works with Wi-Fi off.
 - **Planned:** native Meta glasses app, a shared diagram library, offline voice.
@@ -90,6 +91,7 @@ Use the table at the end of `docs/AI_ETHICS.md`.
 - **"Isn't this like CamIO?"** Yes, same core insight: camera + finger + audio labels, validated by research. The difference is that CamIO needs someone to label every diagram by hand. Our AI does it in 25 s, and a teacher only checks it. We also add guidance-to-target and Arabic.
 - **"The paper is flat, so how does a blind student follow it?"** Audio guidance plus position, and here is a raised-line copy we made today with a glue gun (`docs/TACTILE.md`). Schools for the blind print swell paper; Basira works on both.
 - **"Is the quiz AI? Can it be wrong?"** No AI: the quiz, connections and tour come only from the teacher-checked diagram data, so they can't invent anything, they cost no AI calls, and they work offline.
+- **"How does it explain mistakes?"** The diagram is stored as parts and their connections. A wrong answer is explained by the shortest chain of parts between the question and the touched part (or by where the right part is and what it sits between). The same chain is drawn on screen, and the teacher gets a summary of what the student confuses.
 - **"Did you test with blind users?"** Be honest: not yet today. We tested with blindfolded peers (numbers above), and the first step of the pilot is testing with BZU's disability support office and a school for the blind.
 - **"What if the AI is wrong?"** A teacher reviews it once, the tutor has an "I'm not sure, ask your teacher" rule, and we measured 86% part detection.
 - **"Cost?"** Free-tier AI today; at scale, about one call per diagram plus short questions. The hardware is phones and cameras students already have.

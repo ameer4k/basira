@@ -130,6 +130,7 @@ def quiz_oracle(app, t):
         ok_set = {eid} if kind == "find" else set(app.learn.rel.connected(eid)) | {eid}
         wrong = next(c for c in app.learn.rel.components() if c not in ok_set and c != right
                      and app.learn.rel.component(c) != right)
+        plan["wrong"] = (kind, eid, wrong)
         return center(app, wrong)
     return center(app, right)
 
@@ -145,6 +146,31 @@ check("quiz: hint then guided help on the stuck question", "تلميح:" in said
       and answers[1]["helped"], str(answers[1:2]))
 check("quiz: score spoken (4 of 5 alone)", end and end[-1]["ok"] == 4 and "خلصنا! جاوبت صح ٤ من ٥ لحالك. برافو عليك!"
       in said, str(end))
+kind0, tgt0, wrong0 = plan["wrong"]
+L0 = app.learn
+why0 = L0.where_text(tgt0) if kind0 == "find" else L0.not_conn_text(tgt0, wrong0)
+check("quiz: wrong answer EXPLAINED from the diagram structure", why0 in said, f"{kind0} {tgt0} {wrong0}: {why0}")
+wrong_ev = [e for e in ev if e["ev"] == "quiz_wrong"]
+check("quiz: explanation logged (quiz_wrong)", wrong_ev and wrong_ev[0]["touched"] == wrong0, str(wrong_ev[:1]))
+summ = getattr(L0, "last_summary", None)
+summ_text = summ.read_text(encoding="utf-8") if summ and summ.exists() else ""
+check("quiz: teacher summary written", "Score: 4/5" in summ_text and "To revise:" in summ_text, summ_text[:200])
+if summ and summ.exists():
+    summ.unlink()
+# overlay: traced path + AI-call counter are drawn on the live frame
+img = cv2.imread(str(ROOT / "sheets" / "sample_circuit.sheet.png"))
+Hs, Ws = img.shape[:2]
+Mx = cv2.getPerspectiveTransform(np.float32([[0, 0], [Ws, 0], [Ws, Hs], [0, Hs]]),
+                                 np.float32([[200, 80], [1110, 130], [1050, 700], [150, 650]]))
+fr = cv2.warpPerspective(img, Mx, (1280, 720), borderValue=(90, 90, 90))
+app.page.update(fr)
+L0.highlight(app.learn.rel.paths("bulb", "switch")[0], time.time(), "WHY: test")
+before = fr.copy()
+L0.draw(fr, app.page)
+magenta = int(np.sum((fr[:, :, 0] == 255) & (fr[:, :, 1] == 0) & (fr[:, :, 2] == 255)))
+check("overlay: reasoning path drawn + footer", magenta > 500 and not np.array_equal(fr[-5:], before[-5:]),
+      f"magenta px {magenta}")
+check("overlay: AI-call counter starts at 0", getattr(app, "ai_calls", None) == 0, "")
 check("quiz: names not announced while answering", sum(1 for s in said if s in ("المصباح", "المقاومة", "المفتاح"))
       == 0, "")
 
@@ -181,6 +207,9 @@ for sheet in ("sample_circuit", "sample_graph"):
     L = learn.Learning(types.SimpleNamespace(data=data))
     texts = set(tracker.speech_texts(data) + L.speech_texts())
     need = [L.q_find(c) for c in L.rel.els] + [L.connections_text(c) for c in L.rel.els]
+    need += [L.where_text(c) for c in L.rel.components()]
+    if L.rel.has_connectors:  # connection questions (and their explanations) exist only in wired diagrams
+        need += [L.not_conn_text(a, b) for a in L.rel.components() for b in L.rel.components()]
     check(f"prefetch covers learning sentences ({sheet})", all(n in texts for n in need), "")
 
 print("\n==== LEARN TEST ====")

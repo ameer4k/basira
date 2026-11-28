@@ -19,6 +19,8 @@ AI assistant: work through the phases in order. Many steps are physical or socia
 - ✅ `docs/TACTILE.md`: raised-line copy with a glue gun in 15 minutes.
 - 🧑 Remaining (human): test on your phone (below), make the tactile copy, run peer tests including one quiz round each, fill the ⏳ in PITCH_NOTES.
 
+- ✅ (13:20) **Explained mistakes:** a wrong quiz answer is explained from the diagram's structure (chain of parts, both sides of a loop; or where the right part is and what it sits between). The real wires of that reasoning light up on screen, with an English "WHY:" line for the judges. A footer shows **AI calls this session**. A **teacher summary** is written to `logs/quiz-summary-*.txt` after each quiz, and `report.py` lists the most common mistakes. `learn_test.py`: 18 checks.
+
 ## Phone test right now (Ibrahim, ~10 min)
 1. `git pull`, then double-click `run_smoke.bat` (or `python selftest.py`) once.
 2. DroidCam on the phone → note the WiFi IP. Laptop on the same Wi-Fi or the phone's hotspot.

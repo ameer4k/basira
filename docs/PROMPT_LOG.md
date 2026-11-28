@@ -21,6 +21,9 @@ Full result tables: [`eval_annotation.md`](eval_annotation.md) · [`eval_brain.m
 | 13 | 12:20 | connections | AI neighbour lists miss wire joins, so "what is the battery connected to?" would answer "a wire" | Follow wires through to real parts, and treat touching boxes as joined in wired diagrams | Circuit: battery ↔ bulb, switch; bulb ↔ resistor (all correct) |
 | 14 | 12:20 | phone camera | Phone streams over Wi-Fi queue frames, so tracking lags seconds behind the finger | Read the stream on a background thread and process only the newest frame (`droid:<IP>`) | Simulated DroidCam stream: page found in 36/36 frames |
 
+| 15 | 13:20 | explainable feedback | "لأ" alone doesn't teach; a blind student needs to know *why* and build a mental map | Wrong answers are explained from the diagram's structure: shortest chain(s) of parts between question and touched part (both sides of a loop), or where the right part is and what it sits between. Same reasoning drawn on screen; teacher summary per quiz | Sample circuit: all 8 non-connected pairs explained correctly (e.g. switch↔bulb: resistor on one side, battery on the other) |
+| 16 | 13:20 | sustainability made visible | "Sustainable" is a claim judges can't see | Live on-screen counter: AI calls this session (only spoken questions call AI) | 0 during explore, guide, quiz, explanations |
+
 ## Design decisions driven by user needs (design thinking)
 - **No visual language**: every reply is checked for «شوف / شايف». Result: 0 in all runs.
 - **Dialect**: Palestinian/Jordanian Arabic voice and wording. The test questions themselves are spoken in dialect by a different synthetic voice.

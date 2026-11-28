@@ -8,3 +8,7 @@ models/
 recordings/
 sheets/*.png
 !sheets/.gitkeep
+*_log.txt
+push_to_github.bat
+push_update.bat
+logs/*.jsonl

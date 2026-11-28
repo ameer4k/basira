@@ -5,7 +5,7 @@
 The student puts a finger on a printed diagram. The camera (Ray-Ban Meta glasses, phone or webcam) sees the page and the finger. Basira names what's under the finger, explains it, and can guide the finger to any part ("وين البطارية؟") with voice and parking-sensor beeps.
 
 ## 1. Setup (each laptop, ~10 min)
-**Windows shortcut:** `powershell -ExecutionPolicy Bypass -File .\setup_windows.ps1` does all of the steps below.
+**Windows shortcut:** double-click `run_setup.bat` (does all of the steps below), then `run_smoke.bat` (checks hand model, Arabic voice, camera and a simulated session; must print ALL PASSED).
 
 ```bash
 python -m venv .venv
@@ -74,3 +74,4 @@ If glasses video is too blurry for the markers: move the head closer (~35 cm) or
 | `tools/camera_check.py` | P1 | camera / marker size / fingertip diagnostics |
 | `tools/pick_region.py` | P1 | choose the WhatsApp video area for glasses mode |
 | `tools/report.py` | P1/P3 | test evidence: time-to-find, success rate, voice latency |
+| `tools/smoke_test.py` | all | on-laptop check: hand model, TTS, camera, simulated session |

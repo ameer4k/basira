@@ -10,6 +10,8 @@ Status legend: ✅ done in code (needs your physical check) · 🧑 you must do 
 - 🧑 `python tools/camera_check.py --list` → note your camera index.
 - 🧑 The first `camera_check` or `tracker` run downloads the hand model (`models/hand_landmarker.task`, ~8 MB). It needs internet once.
 
+- ✅ `tools/smoke_test.py` (or `run_smoke.bat`): **ran on Ameer's laptop at 10:57 → ALL PASSED** (hand model, Arabic TTS, camera 0 at 640x480, simulated explore + guided find).
+
 **Accept:** camera_check shows ≥ 15 fps. Your index fingertip dot follows your finger, and turns red when you point.
 
 ## Phase 2: Sample sheet, no API key needed (target 11:45)

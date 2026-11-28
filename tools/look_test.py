@@ -236,16 +236,16 @@ check("sheets: graph recognised although started on the circuit", sw and app.she
 ann = [e["el"] for e in ev if e["ev"] == "announce"]
 check("sheets: finger on the graph names GRAPH parts, not circuit parts", ann and ann[0] == "heating_line", str(ann))
 
-# 8) conversation: one question, then Basira listens again by itself; speech then silence -> follow-up sent,
-#    and the follow-up carries the conversation history and reuses the scene memory (no image upload)
+# 8) conversation opens by itself: greeting -> Basira listens -> student talks -> question sent -> answer ->
+#    Basira listens again -> follow-up sent with the conversation history, answered from scene memory (no upload)
 def speech_then_silence(dt):
     return 1500.0 if 0.5 < dt < 1.4 else 20.0
 
 
-app, said, beeps, calls, ev = session(SLIDE, {0.3: " ", 0.9: " "}, lambda a, t: [], 6.0, converse=True,
-                                      level=speech_then_silence)
-check("conversation: Basira listens again after answering", calls["rec"] >= 2 and any(e["ev"] == "listen_again"
-                                                                                     for e in ev), f"rec={calls['rec']}")
+app, said, beeps, calls, ev = session(SLIDE, {}, lambda a, t: [], 7.0, converse=True, level=speech_then_silence)
+check("conversation: starts with «كيف بقدر أساعدك اليوم؟» and listens without any key",
+      tracker.PHRASES["welcome"] in said and calls["rec"] >= 1 and calls["look"], f"rec={calls['rec']}")
+check("conversation: Basira listens again after answering", calls["rec"] >= 2, f"rec={calls['rec']}")
 check("conversation: follow-up sent after the student stops talking", len(calls["look"]) >= 2, str(calls["look"]))
 ctx = calls.get("look_ctx", [])
 check("conversation: follow-up includes the earlier turns", len(ctx) >= 2 and "Basira:" in ctx[1]["history"],
@@ -255,13 +255,18 @@ check("speed: same scene -> follow-up answered from memory without re-sending th
 for p in set((ROOT / "logs").glob("*")) - notes_before:
     p.unlink()
 
-# 9) conversation ends quietly on silence
-app, said, beeps, calls, ev = session(SLIDE, {0.3: " ", 0.9: " "}, lambda a, t: [], 8.0, converse=True,
-                                      level=lambda dt: 10.0)
+# 9) nobody talks after the greeting: the conversation ends quietly, nothing is sent
+app, said, beeps, calls, ev = session(SLIDE, {}, lambda a, t: [], 10.0, converse=True, level=lambda dt: 10.0)
 check("conversation: silence ends it (no empty question sent)", any(e["ev"] == "conversation_end" for e in ev)
-      and len(calls["look"]) == 1, str([e["ev"] for e in ev][-5:]))
+      and not calls["look"], str([e["ev"] for e in ev][-5:]))
+check("conversation: ends with a friendly hint how to call Basira again", tracker.PHRASES["bye"] in said, "")
 for p in set((ROOT / "logs").glob("*")) - notes_before:
     p.unlink()
+
+# 9b) a prepared diagram comes into view: Basira says once what it is and how to use it
+app, said, beeps, calls, ev = session(sheet_frame, {}, lambda a, t: [], 2.0)
+check("sheet in view: announced once («لقيت رسمة جاهزة: …»)",
+      said.count(tracker.sheet_found_text(app.data)) == 1, str([x for x in said if "رسمة" in x]))
 
 # 10) memory not enough -> Basira looks again with the image by itself
 def needs(mode, fr):

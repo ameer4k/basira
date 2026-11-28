@@ -47,12 +47,14 @@ MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
 
 PHRASES = {
     "right": "يمين", "left": "شمال", "up": "لفوق", "down": "لتحت",
-    "no_page": "مش شايف الورقة، قرّب راسك أو صحّح الورقة شوي",
+    "no_page": "مش شايفة الرسمة منيح، قرّب راسك شوي",
     "no_finger": "حط إصبعك على الورقة",
     "arrived": "وصلت! هاي",
     "listening": "تفضل، بسمعك",
     "thinking": "لحظة",
-    "welcome": "أهلا، أنا بصيرة. حط إصبعك على الرسمة وأنا بحكيلك شو تحته.",
+    "welcome": "أهلاً، أنا بصيرة، مساعدتك بالدراسة. كيف بقدر أساعدك اليوم؟",
+    "bye": "إذا احتجت إشي، ارفع إيدك مفتوحة وأنا بسمعك.",
+    "abilities": "بقدر أقرألك ورقة أو سلايد، أشرحلك أي رسمة أو رسم بياني، وإذا الرسمة جاهزة بوصّل إصبعك لأي جزء فيها.",
 }
 
 
@@ -86,12 +88,20 @@ def to_label(label):
     return "لل" + label[2:] if label.startswith("ال") else "لـ" + label
 
 
+def sheet_found_text(data):
+    return f"لقيت رسمة جاهزة: {data.get('title_ar', '')}. حط إصبعك عليها وأنا بحكيلك شو تحت إصبعك."
+
+
+def sheet_switch_text(data):
+    return f"هاي رسمة تانية: {data.get('title_ar', '')}. حط إصبعك عليها."
+
+
 def speech_texts(data):
     """Every fixed sentence the explore/guide modes can say for this diagram (prefetched -> works with Wi-Fi off)."""
     texts = list(PHRASES.values()) + [data.get("summary_ar", "")]
     texts += [direction_words(x, y) for x in (1, -1) for y in (1, -1)]
     texts += [direction_words(x, 0) for x in (1, -1)] + [direction_words(0, y) for y in (1, -1)]
-    texts += [SAY_LOOKING, SAY_CHART, SAY_FAIL]
+    texts += [SAY_LOOKING, SAY_CHART, SAY_FAIL, sheet_found_text(data), sheet_switch_text(data)]
     for e in data["elements"]:
         texts += [e["label_ar"], e.get("description_ar", ""),
                   f'تمام، رح أوصلك {to_label(e["label_ar"])}. حرّك إصبعك مع الصوت',
@@ -283,6 +293,9 @@ class Basira:
         self.last_voice = 0.0
         self.noise = 0.0
         self.last_speaking = 0.0
+        self.sheet_announced = None   # tell the student once when a prepared diagram comes into view
+        self.listen_wait = 6.0        # seconds of silence before an automatic listen gives up
+        self.last_tick = 0.0
         if self.ducker.ok:
             print("[call audio] call muted on the laptop except while listening:", self.ducker.call_muted(True))
         self.results = queue.Queue()
@@ -318,6 +331,11 @@ class Basira:
         self.learn = Learning(self)  # quiz / connections / tour / graph sound (learn.py)
         self.audio.prefetch(speech_texts(self.data) + self.learn.speech_texts())
         self.audio.say(PHRASES["welcome"])
+        if self.converse:
+            self.follow_up = True  # open the conversation: greet, then listen for what the student needs
+            self.listen_wait = 8.0  # more time after the greeting (to pick up the paper, turn to the slide...)
+        else:
+            self.audio.say(PHRASES["abilities"])
 
     def log(self, ev, **kw):
         self.log_f.write(json.dumps({"t": round(time.time(), 2), "ev": ev, **kw}, ensure_ascii=False) + "\n")
@@ -537,6 +555,10 @@ class Basira:
     def recognise_sheet(self, frame):
         """All sheets share the same markers: tell them apart by the drawing, switch the active diagram if needed."""
         name, score, second = self.library.identify(frame, self.page.H, self.meta)
+        if name == self.sheet_name and score >= 0.35 and self.sheet_announced != name and not self.recording:
+            self.sheet_announced = name  # a prepared diagram just came into view: say what it is and how to use it
+            self.audio.say(sheet_found_text(self.data))
+            self.log("sheet_found", sheet=name, score=round(score, 3))
         if not name or score < 0.35 or score - second < 0.1 or name == self.sheet_name:
             self.sheet_votes = (None, 0)
             return
@@ -557,7 +579,8 @@ class Basira:
         self.scene.forget()
         self.sheet_votes = (None, 0)
         self.audio.prefetch(speech_texts(self.data) + self.learn.speech_texts())
-        self.audio.say(f"هاي رسمة تانية: {self.data.get('title_ar', '')}", interrupt=True)
+        self.sheet_announced = name
+        self.audio.say(sheet_switch_text(self.data), interrupt=True)
         self.log("sheet_switch", sheet=name, score=round(score, 3))
         print(f"[sheets] now: {name} ({score:.2f})")
 
@@ -584,13 +607,15 @@ class Basira:
         if self.heard and now - self.last_voice > 1.2 or now - self.rec_t0 > 15:
             self.auto_rec = False
             self.toggle_record()  # send the follow-up question
-        elif not self.heard and now - self.rec_t0 > 5:
+        elif not self.heard and now - self.rec_t0 > self.listen_wait:
+            self.listen_wait = 6.0
             self.auto_rec = False  # silence: the conversation ends quietly
             self.recording = False
             self.brain.stop_recording()
             if self.ducker.ok:
                 self.ducker.call_muted(True)
             self.audio.beep(330, 0.08)
+            self.audio.say(PHRASES["bye"])
             self.log("conversation_end")
 
     def palm_tick(self, tips, now):
@@ -679,6 +704,9 @@ class Basira:
             if self.palm_ask:
                 self.palm_tick(tips, now)
             self.converse_tick(now)
+            if self.pending and not self.audio.speaking() and now - self.last_tick > 1.5:
+                self.last_tick = now  # soft tick while waiting for the AI: the student knows Basira is working
+                self.audio.beep(520, 0.03, 0.12)
             if self.target and not self.recording:
                 self.guide(pos, eid, now)
             elif self.learn.busy() and not self.recording:  # quiz: the student answers by touch, names are not announced

@@ -1,0 +1,478 @@
+"""Basira main app: camera -> ArUco page tracking -> fingertip -> spoken guidance.
+
+Run:  python tracker.py --sheet heart                 (webcam 0)
+      python tracker.py --sheet heart --source 1      (other webcam / phone as webcam)
+      python tracker.py --sheet heart --source http://PHONE_IP:8080/video   (IP Webcam app)
+      python tracker.py --sheet heart --source screen --region 100,100,900,1600  (WhatsApp call window)
+
+Keys (in the video window):
+  SPACE  start / stop recording a voice question     E  explain the whole diagram
+  D      describe the element under the finger      1-9  guide to element N (backup if voice fails)
+  S      stop guidance / silence                     M  mute beeps     Q  quit
+  V      start / stop recording a demo video        P  save a screenshot (both -> recordings/)
+Every session is logged to logs/session-*.jsonl -> python tools/report.py for test evidence.
+"""
+import argparse
+import json
+import queue
+import threading
+import time
+import urllib.request
+
+import cv2
+import numpy as np
+
+from audio import Audio
+from brain import Brain
+from common import (ARUCO_DICT, CACHE, MODELS, ROOT, box_center, box_contains, diagram_to_sheet, load_elements,
+                    load_meta, marker_sheet_corners, sheet_to_diagram)
+
+MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
+             "hand_landmarker/float16/latest/hand_landmarker.task")
+
+PHRASES = {
+    "right": "يمين", "left": "شمال", "up": "لفوق", "down": "لتحت",
+    "no_page": "مش شايف الورقة، قرّب راسك أو صحّح الورقة شوي",
+    "no_finger": "حط إصبعك على الورقة",
+    "arrived": "وصلت! هاي",
+    "listening": "تفضل، بسمعك",
+    "thinking": "لحظة",
+    "welcome": "أهلا، أنا بصيرة. حط إصبعك على الرسمة وأنا بحكيلك شو تحته.",
+}
+
+
+def direction_words(vx, vy):
+    h = PHRASES["right"] if vx > 0 else PHRASES["left"]
+    v = PHRASES["down"] if vy > 0 else PHRASES["up"]
+    ax, ay = abs(vx), abs(vy)
+    if min(ax, ay) > 0.5 * max(ax, ay):
+        return f"{v} و{h}"
+    return h if ax > ay else v
+
+
+def to_label(label):
+    """'لـ' + label, handling the definite article (البطارية -> للبطارية)."""
+    return "لل" + label[2:] if label.startswith("ال") else "لـ" + label
+
+
+# ---------------------------------------------------------------- sources
+class Source:
+    def __init__(self, spec, region=None, flip=False):
+        self.flip = flip
+        self.spec = spec
+        self.sct = None
+        self.fail_since = None
+        if spec == "screen":
+            import mss
+            self.sct = mss.mss()
+            saved = CACHE / "region.txt"
+            if not region and saved.exists():
+                region = saved.read_text().strip()
+                print("Using saved screen region", region)
+            if region:
+                x, y, w, h = [int(v) for v in region.split(",")]
+                self.mon = {"left": x, "top": y, "width": w, "height": h}
+            else:
+                self.mon = self.sct.monitors[1]
+        else:
+            self._open()
+            if not self.cap.isOpened():
+                raise SystemExit(f"Cannot open camera source {spec}")
+
+    def _open(self):
+        spec = self.spec
+        self.cap = cv2.VideoCapture(int(spec) if spec.isdigit() else spec)
+        self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+        self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+
+    def read(self):
+        if self.sct:
+            frame = cv2.cvtColor(np.array(self.sct.grab(self.mon)), cv2.COLOR_BGRA2BGR)
+        else:
+            ok, frame = self.cap.read()
+            if not ok:  # camera dropped (phone-as-webcam, USB): retry every 2 s
+                self.fail_since = self.fail_since or time.time()
+                if time.time() - self.fail_since > 2:
+                    print("[camera] reconnecting...")
+                    self.cap.release()
+                    self._open()
+                    self.fail_since = time.time()
+                return None
+            self.fail_since = None
+        return cv2.flip(frame, 1) if self.flip else frame
+
+
+# ---------------------------------------------------------------- vision
+class PageTracker:
+    def __init__(self, meta):
+        self.meta = meta
+        self.sheet_corners = marker_sheet_corners(meta)
+        params = cv2.aruco.DetectorParameters()
+        self.det = cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(ARUCO_DICT), params)
+        self.H = None          # frame -> sheet
+        self.last_seen = 0.0
+        self.n_markers = 0
+
+    def update(self, frame):
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        corners, ids, _ = self.det.detectMarkers(gray)
+        src, dst = [], []
+        self.n_markers = 0
+        if ids is not None:
+            for c, i in zip(corners, ids.flatten()):
+                if int(i) in self.sheet_corners:
+                    self.n_markers += 1
+                    src.extend(c.reshape(4, 2).tolist())
+                    dst.extend(self.sheet_corners[int(i)])
+        if len(src) >= 4:
+            method = cv2.RANSAC if len(src) >= 8 else 0
+            H, _ = cv2.findHomography(np.float32(src), np.float32(dst), method, 8.0)
+            if H is not None:
+                self.H = H
+                self.last_seen = time.time()
+        if time.time() - self.last_seen > 0.6:   # keep last pose briefly (finger may hide a marker)
+            self.H = None
+        return corners, ids
+
+    def frame_to_diagram(self, pt):
+        p = cv2.perspectiveTransform(np.float32([[pt]]), self.H)[0][0]
+        return sheet_to_diagram(p, self.meta)
+
+    def diagram_to_frame(self, pt):
+        s = diagram_to_sheet(pt, self.meta)
+        p = cv2.perspectiveTransform(np.float32([[s]]), np.linalg.inv(self.H))[0][0]
+        return int(p[0]), int(p[1])
+
+
+class FingerTracker:
+    def __init__(self):
+        from mediapipe.tasks.python import BaseOptions, vision
+
+        path = MODELS / "hand_landmarker.task"
+        if not path.exists():
+            print("Downloading hand model...")
+            urllib.request.urlretrieve(MODEL_URL, path)
+        opts = vision.HandLandmarkerOptions(
+            base_options=BaseOptions(model_asset_path=str(path)),
+            running_mode=vision.RunningMode.VIDEO, num_hands=2,
+            min_hand_detection_confidence=0.5, min_tracking_confidence=0.5)
+        self.lm = vision.HandLandmarker.create_from_options(opts)
+        self.t0 = time.monotonic()
+        self.last_ts = -1
+
+    def tips(self, frame):
+        """All index fingertips: [{x, y, pointing, score}] in frame pixels.
+        pointing = index finger extended while the other fingers are curled (the touching hand)."""
+        import mediapipe as mp
+
+        ts = int((time.monotonic() - self.t0) * 1000)
+        if ts <= self.last_ts:
+            ts = self.last_ts + 1
+        self.last_ts = ts
+        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        res = self.lm.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), ts)
+        h, w = frame.shape[:2]
+        out = []
+        for hand in res.hand_landmarks or []:
+            p = np.array([[l.x * w, l.y * h] for l in hand])
+            d = lambda i: float(np.linalg.norm(p[i] - p[0]))  # noqa: E731  distance from wrist
+            extended = d(8) > 1.15 * d(6)
+            curled = max(d(12), d(16), d(20)) < 0.95 * d(8)
+            out.append({"x": float(p[8][0]), "y": float(p[8][1]), "pointing": bool(extended and curled),
+                        "score": d(8) / max(d(12), 1e-3)})
+        return out
+
+    def tip(self, frame):
+        t = self.tips(frame)
+        return (t[0]["x"], t[0]["y"]) if t else None
+
+
+# ---------------------------------------------------------------- app
+class Basira:
+    def __init__(self, args):
+        self.meta = load_meta(args.sheet)
+        self.data = load_elements(args.sheet)
+        self.els = self.data["elements"]
+        self.src = Source(args.source, args.region, args.flip)
+        self.page = PageTracker(self.meta)
+        self.finger = FingerTracker()
+        self.audio = Audio(args.audio_device)
+        self.brain = Brain(self.data)
+        self.results = queue.Queue()
+        self.recording = False
+        self.mute_beeps = False
+        self.announce_delay = args.announce_delay
+        self.dwell = args.dwell
+        self.writer = None
+        self.find_t0 = None
+        self.find_via = None
+        self.fps = 0.0
+        self._t_prev = time.time()
+        (ROOT / "logs").mkdir(exist_ok=True)
+        (ROOT / "recordings").mkdir(exist_ok=True)
+        self.log_f = open(ROOT / "logs" / time.strftime("session-%Y%m%d-%H%M%S.jsonl"), "a", encoding="utf-8")
+        self.log("start", sheet=args.sheet, source=args.source)
+
+        self.ema = None
+        self.cur = None            # element id under finger (debounced)
+        self.cur_since = 0.0
+        self.announced = None
+        self.described = None
+        self.none_since = time.time()
+        self.target = None
+        self.last_beep = 0.0
+        self.last_dir = 0.0
+        self.last_nofinger = 0.0
+        self.page_lost_said = False
+
+        texts = list(PHRASES.values()) + [self.data.get("summary_ar", "")]
+        texts += [direction_words(x, y) for x in (1, -1) for y in (1, -1)]
+        for e in self.els:
+            texts += [e["label_ar"], e.get("description_ar", ""),
+                      f'تمام، رح أوصلك {to_label(e["label_ar"])}. حرّك إصبعك مع الصوت',
+                      f'{PHRASES["arrived"]} {e["label_ar"]}. {e.get("description_ar", "")}']
+        self.audio.prefetch([t for t in texts if t])
+        self.audio.say(PHRASES["welcome"])
+
+    def log(self, ev, **kw):
+        self.log_f.write(json.dumps({"t": round(time.time(), 2), "ev": ev, **kw}, ensure_ascii=False) + "\n")
+        self.log_f.flush()
+
+    def pick_tip(self, tips):
+        """Choose the touching finger: on the page first, then pointing, then most extended."""
+        best, best_key = None, None
+        for t in tips:
+            dx, dy = self.page.frame_to_diagram((t["x"], t["y"]))
+            on_page = -60 <= dx <= 1060 and -60 <= dy <= 1060
+            if not on_page:
+                continue
+            key = (t["pointing"], t["score"])
+            if best_key is None or key > best_key:
+                best, best_key = (t["x"], t["y"]), key
+        return best
+
+    def el(self, eid):
+        return next((e for e in self.els if e["id"] == eid), None)
+
+    def hit(self, x, y):
+        hits = [e for e in self.els if box_contains(e["box_2d"], x, y, margin=12)]
+        if not hits:
+            return None
+        return min(hits, key=lambda e: (e["box_2d"][2] - e["box_2d"][0]) * (e["box_2d"][3] - e["box_2d"][1]))["id"]
+
+    # ----- behaviours
+    def explore(self, eid, now):
+        if eid != self.cur:
+            self.cur, self.cur_since = eid, now
+        if eid is None:
+            if now - self.none_since > 0.7:
+                self.announced = self.described = None
+            return
+        self.none_since = now
+        dwell = now - self.cur_since
+        if eid != self.announced and dwell > self.announce_delay:
+            self.audio.say(self.el(eid)["label_ar"], interrupt=True)
+            self.announced, self.described = eid, None
+            self.log("announce", el=eid)
+        elif eid == self.announced and eid != self.described and dwell > self.dwell:
+            self.audio.say(self.el(eid).get("description_ar", ""))
+            self.described = eid
+
+    def guide(self, pos, eid, now):
+        t = self.el(self.target)
+        if pos is None:
+            if now - self.last_nofinger > 5:
+                self.audio.say(PHRASES["no_finger"])
+                self.last_nofinger = now
+            return
+        if eid == self.target or box_contains(t["box_2d"], *pos):
+            self.audio.stop()
+            self.audio.success()
+            self.audio.say(f'{PHRASES["arrived"]} {t["label_ar"]}. {t.get("description_ar", "")}')
+            self.announced = self.described = self.cur = self.target
+            if self.find_t0:
+                self.log("find_success", el=self.target, seconds=round(now - self.find_t0, 2), via=self.find_via)
+            self.target = None
+            self.find_t0 = None
+            return
+        cx, cy = box_center(t["box_2d"])
+        vx, vy = cx - pos[0], cy - pos[1]
+        dist = min(1.0, float(np.hypot(vx, vy)) / 1000.0)
+        interval = 0.07 + dist * 0.8
+        if not self.mute_beeps and now - self.last_beep > interval:
+            self.audio.beep(450 + (1 - dist) * 900, 0.05, 0.3)
+            self.last_beep = now
+        if now - self.last_dir > 2.8 and not self.audio.speaking():
+            self.audio.say(direction_words(vx, vy))
+            self.last_dir = now
+
+    def start_find(self, eid, announce=True, via="key"):
+        self.target = eid
+        self.last_dir = 0
+        self.find_t0 = time.time()
+        self.find_via = via
+        self.log("find_start", el=eid, via=via)
+        if announce:
+            self.audio.say(f'تمام، رح أوصلك {to_label(self.el(eid)["label_ar"])}. حرّك إصبعك مع الصوت', interrupt=True)
+
+    def handle_result(self, r):
+        if "error" in r:
+            print("[brain]", r["error"])
+            self.log("error", where="brain", msg=r["error"][:300])
+            self.audio.say("ما فهمت عليك، عيد السؤال لو سمحت", interrupt=True)
+            return
+        print("[student]", r.get("transcript"), "->", r.get("intent"), r.get("target_id"))
+        self.log("answer", transcript=r.get("transcript"), intent=r.get("intent"),
+                 target=r.get("target_id"), latency=r.get("_latency"))
+        intent = r.get("intent")
+        if intent == "stop":
+            self.target = None
+        if intent == "find" and r.get("target_id"):
+            self.start_find(r["target_id"], announce=False, via="voice")
+        self.audio.say(r.get("speech", ""), interrupt=True)
+
+    def toggle_record(self):
+        if not self.recording:
+            self.audio.stop()
+            self.brain.start_recording()
+            self.recording = True
+            self.audio.beep(660, 0.08)
+            return
+        self.recording = False
+        wav = self.brain.stop_recording()
+        self.audio.beep(440, 0.08)
+        if not wav:
+            return
+        self.audio.say(PHRASES["thinking"])
+        cur = self.cur
+
+        def work():
+            try:
+                t0 = time.time()
+                r = self.brain.ask(wav, cur)
+                r["_latency"] = round(time.time() - t0, 2)
+                self.results.put(r)
+            except Exception as e:  # noqa: BLE001
+                self.results.put({"error": str(e)})
+        threading.Thread(target=work, daemon=True).start()
+
+    # ----- drawing
+    def draw(self, frame, corners, ids, tip, pos, eid):
+        if ids is not None:
+            cv2.aruco.drawDetectedMarkers(frame, corners, ids)
+        if self.page.H is not None:
+            for e in self.els:
+                ymin, xmin, ymax, xmax = e["box_2d"]
+                pts = np.int32([self.page.diagram_to_frame(p) for p in
+                                [(xmin, ymin), (xmax, ymin), (xmax, ymax), (xmin, ymax)]])
+                col = (0, 200, 0) if e["id"] == eid else (0, 165, 255) if e["id"] == self.target else (200, 120, 0)
+                cv2.polylines(frame, [pts], True, col, 3 if col != (200, 120, 0) else 1)
+            if self.target and pos is not None and tip is not None:
+                c = self.page.diagram_to_frame(box_center(self.el(self.target)["box_2d"]))
+                cv2.arrowedLine(frame, (int(tip[0]), int(tip[1])), c, (0, 165, 255), 3, tipLength=0.08)
+        if tip is not None:
+            cv2.circle(frame, (int(tip[0]), int(tip[1])), 10, (0, 0, 255), -1)
+        status = f"page:{'OK' if self.page.H is not None else '--'} markers:{self.page.n_markers}"
+        status += f"  on:{self.el(eid)['label_en'] if eid else '-'}"
+        if self.target:
+            status += f"  TARGET:{self.el(self.target)['label_en']}"
+        if self.recording:
+            status += "  [MIC]"
+        if self.writer is not None:
+            status += "  [VIDEO]"
+        status += f"  {self.fps:4.1f}fps"
+        cv2.rectangle(frame, (0, 0), (frame.shape[1], 36), (0, 0, 0), -1)
+        cv2.putText(frame, status, (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
+
+    def run(self):
+        win = "Basira"
+        cv2.namedWindow(win, cv2.WINDOW_NORMAL)
+        while True:
+            frame = self.src.read()
+            if frame is None:
+                time.sleep(0.01)
+                continue
+            now = time.time()
+            corners, ids = self.page.update(frame)
+            tips = self.finger.tips(frame)
+            tip = pos = eid = None
+            self.fps = 0.9 * self.fps + 0.1 / max(now - self._t_prev, 1e-3)
+            self._t_prev = now
+            if self.page.H is not None:
+                tip = self.pick_tip(tips)
+                self.page_lost_said = False
+                if tip is not None:
+                    raw = self.page.frame_to_diagram(tip)
+                    self.ema = raw if self.ema is None else (0.6 * raw[0] + 0.4 * self.ema[0],
+                                                             0.6 * raw[1] + 0.4 * self.ema[1])
+                    pos = self.ema
+                    eid = self.hit(*pos)
+                else:
+                    self.ema = None
+            elif now - self.page.last_seen > 3 and not self.page_lost_said and self.page.last_seen:
+                self.audio.say(PHRASES["no_page"])
+                self.page_lost_said = True
+
+            if self.target:
+                self.guide(pos, eid, now)
+            elif not self.recording:
+                self.explore(eid, now)
+
+            while not self.results.empty():
+                self.handle_result(self.results.get())
+
+            self.draw(frame, corners, ids, tip, pos, eid)
+            if self.writer is not None:
+                self.writer.write(frame)
+            cv2.imshow(win, frame)
+            k = cv2.waitKey(1) & 0xFF
+            if k in (ord("q"), 27):
+                break
+            if k == ord("v"):
+                self.toggle_video(frame)
+            elif k == ord("p"):
+                path = ROOT / "recordings" / time.strftime("shot-%H%M%S.png")
+                cv2.imwrite(str(path), frame)
+                print("Saved", path)
+            if k == ord(" "):
+                self.toggle_record()
+            elif k == ord("e"):
+                self.target = None
+                self.audio.say(self.data.get("summary_ar", ""), interrupt=True)
+            elif k == ord("d") and self.cur:
+                self.audio.say(self.el(self.cur).get("description_ar", ""), interrupt=True)
+            elif k == ord("s"):
+                self.target = None
+                self.audio.stop()
+            elif k == ord("m"):
+                self.mute_beeps = not self.mute_beeps
+            elif ord("1") <= k <= ord("9") and k - ord("1") < len(self.els):
+                self.start_find(self.els[k - ord("1")]["id"])
+        if self.writer is not None:
+            self.writer.release()
+        self.log("end")
+        self.log_f.close()
+        cv2.destroyAllWindows()
+
+    def toggle_video(self, frame):
+        if self.writer is None:
+            path = ROOT / "recordings" / time.strftime("demo-%H%M%S.mp4")
+            h, w = frame.shape[:2]
+            self.writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 20, (w, h))
+            print("Recording ->", path)
+        else:
+            self.writer.release()
+            self.writer = None
+            print("Recording saved")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--sheet", required=True)
+    ap.add_argument("--source", default="0", help="webcam index, video URL, or 'screen'")
+    ap.add_argument("--region", help="x,y,w,h screen region when --source screen")
+    ap.add_argument("--flip", action="store_true", help="mirror the image")
+    ap.add_argument("--audio-device", help="pygame output device name (see: python audio.py --list)")
+    ap.add_argument("--announce-delay", type=float, default=0.25, help="s the finger must rest before a name is spoken")
+    ap.add_argument("--dwell", type=float, default=2.5, help="s on the same part before its description is spoken")
+    Basira(ap.parse_args()).run()

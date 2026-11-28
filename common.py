@@ -1,0 +1,83 @@
+"""Shared paths, sheet metadata and coordinate helpers for Basira."""
+import json
+import os
+import pathlib
+
+import cv2
+
+ROOT = pathlib.Path(__file__).resolve().parent
+SHEETS = ROOT / "sheets"
+CACHE = ROOT / "cache"
+MODELS = ROOT / "models"
+for _d in (SHEETS, CACHE, MODELS):
+    _d.mkdir(exist_ok=True)
+
+ARUCO_DICT = cv2.aruco.DICT_4X4_50
+MARKER_IDS = (0, 1, 2, 3)  # top-left, top-right, bottom-right, bottom-left
+
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
+GEMINI_ANNOTATE_MODEL = os.environ.get("GEMINI_ANNOTATE_MODEL", GEMINI_MODEL)
+
+
+def sheet_paths(name):
+    return {
+        "sheet_png": SHEETS / f"{name}.sheet.png",
+        "meta": SHEETS / f"{name}.sheet.json",
+        "diagram": SHEETS / f"{name}.diagram.png",
+        "elements": SHEETS / f"{name}.elements.json",
+        "review": SHEETS / f"{name}.review.png",
+    }
+
+
+def load_meta(name):
+    with open(sheet_paths(name)["meta"], encoding="utf-8") as f:
+        return json.load(f)
+
+
+def load_elements(name):
+    with open(sheet_paths(name)["elements"], encoding="utf-8") as f:
+        return json.load(f)
+
+
+def marker_sheet_corners(meta):
+    """{marker_id: [(x,y) TL, TR, BR, BL]} in sheet pixels (same order ArUco returns)."""
+    out = {}
+    for mid, (x, y, s) in meta["markers"].items():
+        out[int(mid)] = [(x, y), (x + s, y), (x + s, y + s), (x, y + s)]
+    return out
+
+
+def sheet_to_diagram(pt, meta):
+    """Sheet pixel -> diagram coords normalised 0..1000 (x, y)."""
+    dx, dy, dw, dh = meta["diagram_rect"]
+    return ((pt[0] - dx) / dw * 1000.0, (pt[1] - dy) / dh * 1000.0)
+
+
+def diagram_to_sheet(pt, meta):
+    dx, dy, dw, dh = meta["diagram_rect"]
+    return (dx + pt[0] / 1000.0 * dw, dy + pt[1] / 1000.0 * dh)
+
+
+def box_contains(box, x, y, margin=0):
+    ymin, xmin, ymax, xmax = box
+    return xmin - margin <= x <= xmax + margin and ymin - margin <= y <= ymax + margin
+
+
+def box_center(box):
+    ymin, xmin, ymax, xmax = box
+    return ((xmin + xmax) / 2.0, (ymin + ymax) / 2.0)
+
+
+def gemini_client():
+    from google import genai
+
+    if not (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")):
+        raise SystemExit("Set GEMINI_API_KEY first (https://aistudio.google.com/apikey)")
+    return genai.Client()
+
+
+def parse_json(text):
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1].rsplit("```", 1)[0]
+    return json.loads(text)

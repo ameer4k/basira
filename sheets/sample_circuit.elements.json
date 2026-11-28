@@ -1,0 +1,223 @@
+{
+  "title_ar": "دارة كهربائية بسيطة",
+  "summary_ar": "هاي دارة كهربائية بسيطة شكلها مربع. على الجهة الشمال في بطارية، وفوق في النص في مصباح، وعلى اليمين في مقاومة، وتحت في النص في مفتاح مفتوح. الأسلاك بتوصل كل القطع مع بعض. لما نسكّر المفتاح، التيار بيمشي من البطارية وبيضوّي المصباح.",
+  "elements": [
+    {
+      "id": "battery",
+      "label_ar": "البطارية",
+      "label_en": "battery",
+      "box_2d": [
+        445,
+        94,
+        555,
+        219
+      ],
+      "description_ar": "البطارية هي مصدر الطاقة بالدارة، هي اللي بتدفع التيار الكهربائي بالأسلاك.",
+      "neighbors": [
+        "battery_pos",
+        "battery_neg",
+        "wire_left_top",
+        "wire_left_bottom"
+      ]
+    },
+    {
+      "id": "battery_pos",
+      "label_ar": "القطب الموجب",
+      "label_en": "positive terminal",
+      "box_2d": [
+        418,
+        216,
+        491,
+        262
+      ],
+      "description_ar": "القطب الموجب هو الخط الطويل بالبطارية، ومنه بيطلع التيار.",
+      "neighbors": [
+        "battery"
+      ]
+    },
+    {
+      "id": "battery_neg",
+      "label_ar": "القطب السالب",
+      "label_en": "negative terminal",
+      "box_2d": [
+        518,
+        194,
+        582,
+        238
+      ],
+      "description_ar": "القطب السالب هو الخط القصير بالبطارية، والتيار بيرجعله.",
+      "neighbors": [
+        "battery"
+      ]
+    },
+    {
+      "id": "bulb",
+      "label_ar": "المصباح",
+      "label_en": "bulb",
+      "box_2d": [
+        114,
+        434,
+        305,
+        566
+      ],
+      "description_ar": "المصباح بيضوّي لما يمر فيه تيار كهربائي، يعني لما تكون الدارة مسكّرة.",
+      "neighbors": [
+        "wire_top_left",
+        "wire_top_right"
+      ]
+    },
+    {
+      "id": "resistor",
+      "label_ar": "المقاومة",
+      "label_en": "resistor",
+      "box_2d": [
+        364,
+        803,
+        636,
+        884
+      ],
+      "description_ar": "المقاومة شكلها خط متعرج، وشغلتها تقلل التيار عشان ما تحترق القطع.",
+      "neighbors": [
+        "wire_right_top",
+        "wire_right_bottom"
+      ]
+    },
+    {
+      "id": "switch",
+      "label_ar": "المفتاح",
+      "label_en": "switch",
+      "box_2d": [
+        686,
+        416,
+        823,
+        584
+      ],
+      "description_ar": "المفتاح هلأ مفتوح، يعني الدارة مقطوعة والمصباح طافي. لما نسكّره بيمشي التيار.",
+      "neighbors": [
+        "wire_bottom_left",
+        "wire_bottom_right"
+      ]
+    },
+    {
+      "id": "wire_top_left",
+      "label_ar": "سلك التوصيل",
+      "label_en": "wire",
+      "box_2d": [
+        182,
+        169,
+        236,
+        431
+      ],
+      "description_ar": "سلك بيوصل البطارية بالمصباح.",
+      "neighbors": [
+        "bulb"
+      ]
+    },
+    {
+      "id": "wire_top_right",
+      "label_ar": "سلك التوصيل",
+      "label_en": "wire",
+      "box_2d": [
+        182,
+        569,
+        236,
+        831
+      ],
+      "description_ar": "سلك بيوصل المصباح بالمقاومة.",
+      "neighbors": [
+        "bulb",
+        "resistor"
+      ]
+    },
+    {
+      "id": "wire_right_top",
+      "label_ar": "سلك التوصيل",
+      "label_en": "wire",
+      "box_2d": [
+        227,
+        825,
+        359,
+        862
+      ],
+      "description_ar": "سلك بيوصل للمقاومة من فوق.",
+      "neighbors": [
+        "resistor"
+      ]
+    },
+    {
+      "id": "wire_right_bottom",
+      "label_ar": "سلك التوصيل",
+      "label_en": "wire",
+      "box_2d": [
+        641,
+        825,
+        773,
+        862
+      ],
+      "description_ar": "سلك نازل من المقاومة لتحت.",
+      "neighbors": [
+        "resistor"
+      ]
+    },
+    {
+      "id": "wire_bottom_right",
+      "label_ar": "سلك التوصيل",
+      "label_en": "wire",
+      "box_2d": [
+        764,
+        588,
+        818,
+        831
+      ],
+      "description_ar": "سلك بيوصل المقاومة بالمفتاح.",
+      "neighbors": [
+        "switch"
+      ]
+    },
+    {
+      "id": "wire_bottom_left",
+      "label_ar": "سلك التوصيل",
+      "label_en": "wire",
+      "box_2d": [
+        764,
+        169,
+        818,
+        412
+      ],
+      "description_ar": "سلك بيوصل المفتاح بالبطارية.",
+      "neighbors": [
+        "switch"
+      ]
+    },
+    {
+      "id": "wire_left_top",
+      "label_ar": "سلك التوصيل",
+      "label_en": "wire",
+      "box_2d": [
+        227,
+        138,
+        441,
+        175
+      ],
+      "description_ar": "سلك طالع من القطب الموجب للبطارية لفوق.",
+      "neighbors": [
+        "battery"
+      ]
+    },
+    {
+      "id": "wire_left_bottom",
+      "label_ar": "سلك التوصيل",
+      "label_en": "wire",
+      "box_2d": [
+        559,
+        138,
+        773,
+        175
+      ],
+      "description_ar": "سلك نازل من القطب السالب للبطارية لتحت.",
+      "neighbors": [
+        "battery"
+      ]
+    }
+  ]
+}

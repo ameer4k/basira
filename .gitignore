@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+cache/
+models/
+recordings/
+sheets/*.png
+!sheets/.gitkeep

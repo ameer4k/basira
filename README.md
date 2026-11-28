@@ -5,6 +5,8 @@
 The student puts a finger on a printed diagram. The camera (Ray-Ban Meta glasses, phone or webcam) sees the page and the finger. Basira names what's under the finger, explains it, and can guide the finger to any part ("وين البطارية؟") with voice and parking-sensor beeps.
 
 ## 1. Setup (each laptop, ~10 min)
+**Windows shortcut:** `powershell -ExecutionPolicy Bypass -File .\setup_windows.ps1` does all of the steps below.
+
 ```bash
 python -m venv .venv
 # Windows: .venv\Scripts\activate     Mac/Linux: source .venv/bin/activate

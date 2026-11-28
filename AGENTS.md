@@ -14,7 +14,7 @@ Track: **Inclusive learning (التعلّم الشامل)**. Team of 3; each per
 |---|---|---|
 | P1 (Ameer) | `docs/roles/P1_vision_hardware.md` | `tracker.py`, `tools/` |
 | P2 | `docs/roles/P2_ai_voice.md` | `annotate.py`, `brain.py`, `audio.py`, `docs/PROMPT_LOG.md` |
-| P3 (Ibrahim) | `docs/roles/P3_content_validation_pitch.md` | `learn.py`, `phone_mode.bat`, `tools/learn_test.py`, `tools/offline_check.py`, `diagrams/`, `sheets/`, `docs/EVIDENCE.md`, `docs/PITCH_NOTES.md`, `docs/TACTILE.md` |
+| P3 (Ibrahim) | `docs/roles/P3_content_validation_pitch.md` | `look.py`, `call_audio.py`, `tools/look_test.py`, `learn.py`, `phone_mode.bat`, `tools/learn_test.py`, `tools/offline_check.py`, `diagrams/`, `sheets/`, `docs/EVIDENCE.md`, `docs/PITCH_NOTES.md`, `docs/TACTILE.md` |
 
 **AI assistant:** read this file, `docs/JUDGING.md`, and your human's role brief. Then work through the phases in order, ticking each acceptance check. Some steps are physical (printing, holding the paper in front of the camera, talking to people): tell your human exactly what to do and wait for the result.
 
@@ -26,7 +26,9 @@ fingertip → sheet → diagram coords (0..1000) ─► hit-test elements.json �
                                                              └─► Audio (edge-tts Arabic, cached) + beeps
 SPACE → mic WAV ─► Brain (1 Gemini call: transcript + intent + answer) ─► speech / start guidance
 keys T/N/R/G or intents quiz/connections ─► learn.Learning (offline, from elements.json) ─► quiz · connections · tour · graph sound
+keys L/K, or SPACE/open palm with NO sheet in view ─► look.Looker (1 Gemini vision call: still frame [+ question audio]) ─► speech · chart tones · lecture notes
 ```
+- **Looker.look(frame, mode="summary|read|question", wav_bytes) →** `{transcript, kind, title, speech, text, series[]}`. `python tools/look_test.py` must pass after any tracker change.
 - **learn.py hooks in tracker.py** (keep them): `self.learn = Learning(self)`, `learn.busy()/update()` replace explore during a quiz, `learn.tick()` every frame, `learn.key(k)`, `learn.handle_intent(r)`, `learn.stop()` on S/stop. `python tools/learn_test.py` must pass after any tracker change.
 - **Coordinates:** `box_2d = [ymin, xmin, ymax, xmax]`, integers 0..1000, relative to the *diagram image* (`sheets/<name>.diagram.png`), not the printed sheet.
 - **elements.json** = `{title_ar, summary_ar, elements:[{id, label_ar, label_en, box_2d, description_ar, neighbors[]}]}`. `tracker.py` depends on these exact keys.

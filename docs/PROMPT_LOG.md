@@ -24,6 +24,9 @@ Full result tables: [`eval_annotation.md`](eval_annotation.md) · [`eval_brain.m
 | 15 | 13:20 | explainable feedback | "لأ" alone doesn't teach; a blind student needs to know *why* and build a mental map | Wrong answers are explained from the diagram's structure: shortest chain(s) of parts between question and touched part (both sides of a loop), or where the right part is and what it sits between. Same reasoning drawn on screen; teacher summary per quiz | Sample circuit: all 8 non-connected pairs explained correctly (e.g. switch↔bulb: resistor on one side, battery on the other) |
 | 16 | 13:20 | sustainability made visible | "Sustainable" is a claim judges can't see | Live on-screen counter: AI calls this session (only spoken questions call AI) | 0 during explore, guide, quiz, explanations |
 
+| 17 | 14:50 | look mode | Prepared sheets cover only what a teacher labelled; lectures are full of slides, boards and charts | One Gemini vision call on a still frame, only on request; prompt: reading order, positions, charts with axes/trend/extremes/takeaway, "never guess numbers, say what you can't read"; line/bar chart data returned as numbers and played as tones; every look saved to lecture notes | 14/14 automated checks (`tools/look_test.py`, Gemini simulated); live accuracy to be checked on real slides |
+| 18 | 14:50 | glasses audio | Blind student can't press SPACE, and the glasses mic is on the call, not the laptop | Basira records the call audio (Stereo Mix); asking by **holding an open hand up**; the call is muted on the laptop except while listening, so there is no echo | Simulated: one gesture → one recording; call un-muted only while listening |
+
 ## Design decisions driven by user needs (design thinking)
 - **No visual language**: every reply is checked for «شوف / شايف». Result: 0 in all runs.
 - **Dialect**: Palestinian/Jordanian Arabic voice and wording. The test questions themselves are spoken in dialect by a different synthetic voice.

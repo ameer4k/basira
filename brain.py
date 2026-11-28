@@ -37,13 +37,31 @@ still answer it briefly and helpfully as a tutor. Never invent facts: if you are
 "مش متأكد، الأحسن تسأل معلمك" instead of guessing."""
 
 
+def find_mic(name):
+    """Input device index whose name contains `name` (e.g. "Stereo Mix" = the glasses call audio), else None."""
+    if not name:
+        return None
+    import sounddevice as sd
+
+    cands = [(i, d) for i, d in enumerate(sd.query_devices())
+             if d["max_input_channels"] > 0 and name.lower() in d["name"].lower()]
+    if not cands:
+        print(f"[mic] no input device matching '{name}', using the default microphone")
+        return None
+    cands.sort(key=lambda c: c[1]["hostapi"])  # MME first: it resamples, so any rate opens
+    print(f"[mic] using '{cands[0][1]['name']}'")
+    return cands[0][0]
+
+
 class Brain:
-    def __init__(self, elements):
+    def __init__(self, elements, mic=None):
         self.elements = elements
         self._frames = []
         self._stream = None
         self._lock = threading.Lock()
         self._client = None
+        self.mic = find_mic(mic)
+        self._sr, self._ch = MIC_SR, 1
 
     # ---------- mic ----------
     def start_recording(self):
@@ -55,7 +73,15 @@ class Brain:
             with self._lock:
                 self._frames.append(indata.copy())
 
-        self._stream = sd.InputStream(samplerate=MIC_SR, channels=1, dtype="int16", callback=cb)
+        try:
+            self._sr, self._ch = MIC_SR, 1
+            self._stream = sd.InputStream(device=self.mic, samplerate=MIC_SR, channels=1, dtype="int16", callback=cb)
+        except Exception:  # noqa: BLE001  (some devices, e.g. Stereo Mix on WASAPI, only open at their own rate)
+            info = sd.query_devices(self.mic, "input")
+            self._sr = int(info["default_samplerate"])
+            self._ch = max(1, min(2, int(info["max_input_channels"])))
+            self._stream = sd.InputStream(device=self.mic, samplerate=self._sr, channels=self._ch, dtype="int16",
+                                          callback=cb)
         self._stream.start()
 
     def stop_recording(self):
@@ -68,11 +94,13 @@ class Brain:
             if not self._frames:
                 return None
             pcm = np.concatenate(self._frames)
+        if pcm.ndim > 1 and pcm.shape[1] > 1:  # stereo device -> mono
+            pcm = pcm.astype(np.int32).mean(axis=1).astype(np.int16)
         buf = io.BytesIO()
         with wave.open(buf, "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
-            w.setframerate(MIC_SR)
+            w.setframerate(self._sr)
             w.writeframes(pcm.tobytes())
         return buf.getvalue()
 

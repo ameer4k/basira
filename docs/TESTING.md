@@ -35,6 +35,15 @@ Hold the phone 30–40 cm above the page (on a stand). Print the sheet at 100%, 
 | `phone_mode.bat sample_graph`, key `G`, slide finger left→right | tone rises, then stays flat |
 | `SPACE` "اختبرني" `SPACE` (internet) | quiz starts by voice; footer "AI calls this session: 1" |
 
+## 3b. Glasses: two-way audio + look mode (needs internet)
+One-time: Sound settings (`mmsys.cpl`) > Recording > right-click > Show Disabled Devices > **Stereo Mix > Enable**.
+1. WhatsApp video call from the phone, switch to the glasses camera (double-press the capture button), maximise the call on the laptop.
+2. In the call on the laptop: microphone = **Stereo Mix**, unmuted. **Don't** use "Mute site": Basira mutes the call itself.
+3. Double-click `glasses_mode.bat` (or `glasses_screen_test.bat` without a printer).
+4. Touch the sheet: you hear Basira **in the glasses**. Hold an **open hand** up ~1 s (beep), ask, lower the hand (beep) → answer in the glasses.
+5. Look at a slide / board / book page (no markers) and press `L` (summary) or `K` (read aloud), or open hand + "شو مكتوب؟". A chart is explained and then played as tones.
+6. `logs\lecture-notes-YYYYMMDD.md` now has every look with its image.
+
 ## 4. Wi-Fi off rehearsal (3 min)
 Turn internet off (hotspot with no data is fine). Repeat step 3 with keys. Everything except `SPACE` must work, footer stays at `AI calls: 0`.
 

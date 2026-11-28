@@ -11,6 +11,7 @@
 | Guidance logic (directions, beeps, "وصلت") | **No AI**: deterministic code | Predictable and testable; it never makes things up |
 | Learning modes: touch quiz, connections, guided tour, graph sound (`learn.py`) | **No AI**: built only from the teacher-checked diagram data | A quiz must never be wrong about the right answer; zero extra AI calls; works offline |
 | Explaining a wrong answer ("why") | **No AI**: the chain of parts in the checked diagram structure, also drawn on screen | Transparent and traceable: every explanation can be checked against the diagram |
+| Look mode: any slide, board, page, chart (`look.py`) | **Yes**: Gemini vision, **one still frame, only when the student asks** (L / K / a question with no prepared sheet) | Unprepared material can't be checked by a teacher in advance; the prompt forbids guessing, tells the student what it cannot read, and every look is saved (image + answer) in the lecture notes so a teacher can check it later |
 
 ## Accuracy safeguards
 1. **Teacher in the loop:** AI-labelled diagrams are checked once by a teacher or volunteer (review image + editable JSON) before students use them. The checked version is shared with everyone.
@@ -19,7 +20,8 @@
 4. **Grounded answers:** the tutor receives the verified diagram data with every question, so answers stay about what is actually on the page.
 
 ## Privacy
-- The camera video is processed **in memory on the laptop** and is **never sent to an AI service**. Nothing is stored unless the team presses "record" for a demo.
+- The camera video is processed **in memory on the laptop** and is **never streamed to an AI service**. The only exception is look mode: when the student asks, **one still frame** is sent, and saved locally in the student's own lecture notes. Nothing else is stored unless the team presses "record" for a demo.
+- Glasses call: Basira keeps the call muted on the laptop except while it listens to a question, so the student's voice is not looped back (and not played aloud in the room).
 - Sent to Gemini: (a) the diagram image, **once**, when a teacher prepares it; (b) the student's spoken question. No names, no faces, no student IDs.
 - Session logs hold only timings and part names, for measuring usefulness. They contain no personal data and are not committed to git.
 - The API key lives in a local `.env` file that is excluded from git.

@@ -8,6 +8,8 @@
 
 The student puts a finger on a printed diagram. The camera (Ray-Ban Meta glasses, phone or webcam) sees the page and the finger. Basira names what's under the finger, explains it, and can guide the finger to any part ("وين البطارية؟") with voice and parking-sensor beeps.
 
+**Look mode (look.py, online, any material, no preparation):** point the glasses or phone at a lecture slide, a whiteboard, a book page, a chart or a table and press **L** (what is in front of me: summary, charts explained with trend and extremes, and played as sound) or **K** (read the text aloud), or just ask a question. Every look is saved to accessible lecture notes (`logs/lecture-notes-YYYYMMDD.md` + the image).
+
 Then the student **learns** from it (learn.py, all offline): **T** a quiz answered by touch ("وين القطب السالب؟"), **N** what a part is connected to, **R** a guided tour (circuits: along the current), **G** graph sound (the pitch follows the curve).
 
 ## 1. Setup (each laptop, ~10 min)
@@ -51,6 +53,8 @@ python tracker.py --sheet circuit --source http://PHONE_IP:8080/video   # Androi
 python tracker.py --sheet circuit --source screen [--region x,y,w,h]    # WhatsApp call from the glasses
 ```
 Keys: `SPACE` start/stop voice question · `E` explain whole diagram · `D` describe element under finger · `1-9` guide to element N (backup if voice fails) · `S` stop · `M` mute beeps · `V` record demo video · `P` screenshot · `Q` quit.
+Look keys: `L` what is in front of me · `K` read it aloud · `SPACE` with no prepared sheet in view = question about the camera image.
+Glasses flags: `--mic "Stereo Mix"` (hear the student through the glasses) · `--duck-call` (no echo) · `--palm-ask` (hold an open hand up to ask, lower it to send).
 Learning keys: `T` quiz (start/stop) · `N` what is the part under the finger connected to · `R` guided tour · `G` graph sound on/off. Voice works too: "اختبرني", "شو موصول بالمقاومة؟".
 Tuning: `--announce-delay 0.25` (s before a name is spoken), `--dwell 2.5` (s before the description). Sessions are logged to `logs/`; run `python tools/report.py` for test evidence.
 
@@ -92,6 +96,9 @@ If glasses video is too blurry for the markers: move the head closer (~35 cm) or
 | `make_sheet.py` | P3 | diagram → printable sheet with ArUco markers |
 | `annotate.py` | P2 / P3 | Gemini finds elements + boxes; review image |
 | `tracker.py` | P1 | camera, page homography, fingertip, explore/guide state machine, overlay |
+| `look.py` | P3 (Ibrahim) | look mode: any slide / board / page / chart via one Gemini vision call, chart data as sound, lecture notes |
+| `call_audio.py` | P3 | glasses call: keep the call muted on the laptop except while listening (no echo with Stereo Mix) |
+| `tools/look_test.py` | P3 | look mode, palm-to-ask, glasses mic and echo control tested in the real tracker loop |
 | `learn.py` | P3 (Ibrahim) | learning modes: touch quiz, connections, guided tour, graph sound (offline, deterministic) |
 | `phone_mode.bat` | P3 | phone camera over Wi-Fi (DroidCam) |
 | `tools/learn_test.py` | P3 | learning modes tested in the real tracker loop (no camera) |

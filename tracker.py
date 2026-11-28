@@ -13,10 +13,16 @@ Keys (in the video window):
 Learning modes (learn.py):
   T      quiz: Basira asks, the student answers by touch    N  what is the part under the finger connected to?
   R      guided tour through the diagram (circuits: along the current)    G  graph sound (pitch follows the curve)
+Look mode (look.py, any slide / board / page / chart, needs internet):
+  L      what is in front of me? (summary, charts explained + played as sound)   K  read the text aloud
+  SPACE with no prepared sheet in view -> the question is answered from the camera image
+  --palm-ask: hold an OPEN HAND up to ask (speak while it is open, lower it to send) - hands-free for blind users
+  --mic "Stereo Mix": listen through the glasses call    --duck-call: keep the call muted except while listening (no echo)
 Every session is logged to logs/session-*.jsonl -> python tools/report.py for test evidence.
 """
 import argparse
 import json
+import os
 import queue
 import threading
 import time
@@ -27,7 +33,9 @@ import numpy as np
 
 from audio import Audio
 from brain import Brain
+from call_audio import CallDucker
 from learn import Learning
+from look import SAY_CHART, SAY_FAIL, SAY_LOOKING, Looker, play_series, save_note
 from common import (ARUCO_DICT, CACHE, MODELS, ROOT, box_center, box_contains, diagram_to_sheet, load_elements,
                     load_meta, marker_sheet_corners, open_camera, sheet_to_diagram)
 
@@ -80,6 +88,7 @@ def speech_texts(data):
     texts = list(PHRASES.values()) + [data.get("summary_ar", "")]
     texts += [direction_words(x, y) for x in (1, -1) for y in (1, -1)]
     texts += [direction_words(x, 0) for x in (1, -1)] + [direction_words(0, y) for y in (1, -1)]
+    texts += [SAY_LOOKING, SAY_CHART, SAY_FAIL]
     for e in data["elements"]:
         texts += [e["label_ar"], e.get("description_ar", ""),
                   f'تمام، رح أوصلك {to_label(e["label_ar"])}. حرّك إصبعك مع الصوت',
@@ -209,8 +218,9 @@ class FingerTracker:
             d = lambda i: float(np.linalg.norm(p[i] - p[0]))  # noqa: E731  distance from wrist
             extended = d(8) > 1.15 * d(6)
             curled = max(d(12), d(16), d(20)) < 0.95 * d(8)
+            is_open = all(d(tip) > 1.1 * d(pip) for tip, pip in ((8, 6), (12, 10), (16, 14), (20, 18)))
             out.append({"x": float(p[8][0]), "y": float(p[8][1]), "pointing": bool(extended and curled),
-                        "score": d(8) / max(d(12), 1e-3)})
+                        "open": bool(is_open), "score": d(8) / max(d(12), 1e-3)})
         return out
 
     def tip(self, frame):
@@ -228,7 +238,16 @@ class Basira:
         self.page = PageTracker(self.meta)
         self.finger = FingerTracker()
         self.audio = Audio(args.audio_device)
-        self.brain = Brain(self.data)
+        self.brain = Brain(self.data, mic=getattr(args, "mic", None) or os.environ.get("BASIRA_MIC"))
+        self.looker = Looker()
+        self.last_frame = None
+        self.palm_ask = getattr(args, "palm_ask", False)
+        self.palm_since = None
+        self.palm_rec = False
+        self.rec_t0 = 0.0
+        self.ducker = CallDucker(getattr(args, "duck_call", False))
+        if self.ducker.ok:
+            print("[call audio] call muted on the laptop except while listening:", self.ducker.call_muted(True))
         self.results = queue.Queue()
         self.recording = False
         self.mute_beeps = False
@@ -362,6 +381,8 @@ class Basira:
             self.audio.say(f'تمام، رح أوصلك {to_label(self.el(eid)["label_ar"])}. حرّك إصبعك مع الصوت', interrupt=True)
 
     def handle_result(self, r):
+        if r.get("_look"):
+            return self.handle_look(r)
         if "error" in r:
             print("[brain]", r["error"])
             self.log("error", where="brain", msg=r["error"][:300])
@@ -383,15 +404,23 @@ class Basira:
     def toggle_record(self):
         if not self.recording:
             self.audio.stop()
+            if self.ducker.ok:
+                self.ducker.call_muted(False)  # let the student's voice (glasses mic) play, so Basira can hear it
             self.brain.start_recording()
             self.recording = True
+            self.rec_t0 = time.time()
             self.audio.beep(660, 0.08)
             return
         self.recording = False
         wav = self.brain.stop_recording()
+        if self.ducker.ok:
+            self.ducker.call_muted(True)
         self.audio.beep(440, 0.08)
         if not wav:
             return
+        # a prepared sheet in view -> diagram tutor; anything else (slide, board, page...) -> look at the camera image
+        if self.page.H is None and self.last_frame is not None:
+            return self.look("question", wav)
         self.audio.say(PHRASES["thinking"])
         cur = self.cur
 
@@ -406,6 +435,63 @@ class Basira:
             except Exception as e:  # noqa: BLE001
                 self.results.put({"error": str(e)})
         threading.Thread(target=work, daemon=True).start()
+
+    # ----- look mode: any slide / board / page / chart (one still frame, only when asked)
+    def look(self, mode, wav=None):
+        if self.last_frame is None:
+            return
+        frame = self.last_frame.copy()
+        self.target = None
+        self.learn.stop()
+        self.audio.say(SAY_LOOKING, interrupt=True)
+        self.ai_calls += 1
+        self.log("look_start", mode=mode, voice=bool(wav))
+
+        def work():
+            t0 = time.time()
+            try:
+                r = self.looker.look(frame, mode, wav)
+            except Exception as e:  # noqa: BLE001
+                r = {"error": str(e)}
+            r.update(_look=True, _mode=mode, _latency=round(time.time() - t0, 2), _frame=frame)
+            self.results.put(r)
+        threading.Thread(target=work, daemon=True).start()
+
+    def handle_look(self, r):
+        if "error" in r:
+            print("[look]", r["error"])
+            self.log("error", where="look", msg=str(r["error"])[:300])
+            self.audio.say(SAY_FAIL, interrupt=True)
+            return
+        print(f"[look:{r['_mode']}] {r.get('kind')} | {r.get('title')} | {r.get('speech')}")
+        self.audio.say(r.get("speech", ""), interrupt=True)
+        if len(r.get("series", [])) >= 3:
+            self.audio.say(SAY_CHART)
+            play_series(self.audio, r["series"])
+        try:
+            notes = save_note(r["_frame"], r, r["_mode"])
+            print("[look] saved to", notes)
+        except Exception as e:  # noqa: BLE001
+            print("[look] notes:", e)
+        self.log("look", mode=r["_mode"], kind=r.get("kind"), title=r.get("title"), transcript=r.get("transcript"),
+                 points=len(r.get("series", [])), latency=r.get("_latency"))
+
+    def palm_tick(self, tips, now):
+        """Hands-free asking: hold an open hand up ~0.8 s -> listening; lower/close it -> the question is sent."""
+        open_now = any(t.get("open") for t in tips)
+        if open_now:
+            self.palm_since = self.palm_since or now
+        if not self.recording:
+            if open_now and now - self.palm_since > 0.8:
+                self.palm_rec = True
+                self.log("palm_ask")
+                self.toggle_record()
+        elif self.palm_rec:
+            if (not open_now and now - self.rec_t0 > 1.2) or now - self.rec_t0 > 15:
+                self.palm_rec = False
+                self.toggle_record()
+        if not open_now:
+            self.palm_since = None
 
     # ----- drawing
     def draw(self, frame, corners, ids, tip, pos, eid):
@@ -429,7 +515,7 @@ class Basira:
             status += f"  TARGET:{self.el(self.target)['label_en']}"
         status += self.learn.status()
         if self.recording:
-            status += "  [MIC]"
+            status += "  [MIC" + (" palm" if self.palm_rec else "") + "]"
         if self.writer is not None:
             status += "  [VIDEO]"
         status += f"  {self.fps:4.1f}fps"
@@ -446,6 +532,7 @@ class Basira:
                 time.sleep(0.01)
                 continue
             now = time.time()
+            self.last_frame = frame.copy()  # clean image (before the overlay) for look mode
             corners, ids = self.page.update(frame)
             tips = self.finger.tips(frame)
             tip = pos = eid = None
@@ -462,11 +549,13 @@ class Basira:
                     eid = self.hit(*pos)
                 else:
                     self.ema = None
-            elif now - self.page.last_seen > 3 and not self.page_lost_said and self.page.last_seen:
+            elif tips and now - self.page.last_seen > 3 and not self.page_lost_said and self.page.last_seen:
                 self.audio.say(PHRASES["no_page"])
                 self.page_lost_said = True
 
-            if self.target:
+            if self.palm_ask:
+                self.palm_tick(tips, now)
+            if self.target and not self.recording:
                 self.guide(pos, eid, now)
             elif self.learn.busy() and not self.recording:  # quiz: the student answers by touch, names are not announced
                 self.learn.update(pos, eid, now)
@@ -492,6 +581,10 @@ class Basira:
                 print("Saved", path)
             if k == ord(" "):
                 self.toggle_record()
+            elif k == ord("l"):
+                self.look("summary")
+            elif k == ord("k"):
+                self.look("read")
             elif k == ord("e"):
                 self.target = None
                 self.audio.say(self.data.get("summary_ar", ""), interrupt=True)
@@ -534,4 +627,8 @@ if __name__ == "__main__":
     ap.add_argument("--audio-device", help="pygame output device name (see: python audio.py --list)")
     ap.add_argument("--announce-delay", type=float, default=0.25, help="s the finger must rest before a name is spoken")
     ap.add_argument("--dwell", type=float, default=2.5, help="s on the same part before its description is spoken")
+    ap.add_argument("--mic", help='input device name part, e.g. "Stereo Mix" to listen through the glasses call')
+    ap.add_argument("--palm-ask", action="store_true", help="hold an open hand up to ask a question (hands-free)")
+    ap.add_argument("--duck-call", action="store_true",
+                    help="keep the call muted on the laptop except while listening (no echo with Stereo Mix)")
     Basira(ap.parse_args()).run()

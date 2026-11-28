@@ -7,3 +7,4 @@ pygame>=2.1; python_version < "3.14"
 pygame-ce>=2.5.6; python_version >= "3.14"  # drop-in fork; pygame has no Python 3.14 wheels
 sounddevice
 mss
+pycaw>=20240210; sys_platform == "win32"  # glasses mode: mute the call on the laptop except while listening (no echo)

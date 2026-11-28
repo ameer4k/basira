@@ -277,6 +277,31 @@ check("speed: memory not enough -> automatic re-look WITH the image", modes[-2:]
 for p in set((ROOT / "logs").glob("*")) - notes_before:
     p.unlink()
 
+# 11) glasses call video found on screen automatically (full screen, maximised, no call)
+from scene import find_call_video  # noqa: E402
+
+
+def call_screen(full_screen=True):
+    scr = np.full((1080, 1920, 3), 12, np.uint8)  # black call background
+    if not full_screen:
+        scr[:70] = 67   # browser bar
+        scr[1030:] = 170  # taskbar
+    vid = cv2.resize(sheet_frame, (608, 1080 - (0 if full_screen else 200)))
+    x0, y0 = 656, 0 if full_screen else 90
+    scr[y0:y0 + vid.shape[0], x0:x0 + 608] = vid
+    scr[820:1000, 1650:1880] = 120  # self view
+    cv2.circle(scr, (960, 1010 if full_screen else 980), 30, (60, 60, 200), -1)  # hang-up button
+    return scr, (x0, y0, 608, vid.shape[0])
+
+
+for fs in (True, False):
+    scr, truth = call_screen(fs)
+    box = find_call_video(scr)
+    ok = box and all(abs(a - b) <= 12 for a, b in zip(box, truth))
+    check(f"call video found on screen ({'full screen' if fs else 'maximised window'})", ok, f"{box} vs {truth}")
+desk = cv2.resize(SLIDE, (1920, 1080))
+check("no call on screen -> no video area (keeps the last one)", find_call_video(desk) is None, "")
+
 # 6) frame encoding keeps slide text readable (long side <= 1600, JPEG)
 big = cv2.resize(SLIDE, (2560, 1440))
 jpg_bytes = look.encode_frame(big)

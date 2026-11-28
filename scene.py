@@ -120,6 +120,45 @@ class Conversation:
         self.turns.clear()
 
 
+# ---------------------------------------------------------------- glasses call video on screen
+def longest_run(b):
+    best, cur, start = (0, 0, 0), 0, 0
+    for i, v in enumerate(list(b) + [False]):
+        if v:
+            if cur == 0: start = i
+            cur += 1
+        else:
+            if cur > best[0]: best = (cur, start, start + cur)
+            cur = 0
+    return best
+def find_call_video(img, dark=24):
+    """Where is the remote video of a WhatsApp (or any) video call on this screenshot? -> (x, y, w, h) or None.
+    The call background is black: the video is the band of columns that is not black, with black beside it.
+    Works for a maximised or full-screen call window, and follows the window if it moves or resizes."""
+    f = 0.25
+    small = cv2.resize(img, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+    g = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+    H, W = g.shape
+    nd = g >= dark                                   # not the black call background
+    if (~nd).mean() < 0.25:                          # no large black call background on screen
+        return None
+    cols = nd[int(H * .08):int(H * .9)].mean(axis=0)
+    n, x0, x1 = longest_run(cols > 0.55)
+    if n < W * 0.12:
+        return None
+    inside = nd[:, x0:x1].mean(axis=1)
+    flank = np.concatenate([nd[:, max(0, x0 - W // 8):x0], nd[:, x1:min(W, x1 + W // 8)]], axis=1)
+    if flank.shape[1] == 0:
+        return None
+    outside = flank.mean(axis=1)                     # beside the video the call background must be black
+    m, y0, y1 = longest_run((inside > 0.6) & (outside < 0.35))
+    if m and (~nd[y0:y1, max(0, x0 - W // 8):x0]).mean() < 0.7 and (~nd[y0:y1, x1:min(W, x1 + W // 8)]).mean() < 0.7:
+        return None
+    if m < H * 0.25:
+        return None
+    return int(x0 / f), int(y0 / f), int((x1 - x0) / f), int((y1 - y0) / f)
+
+
 def thumb(frame):
     return cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (32, 24), interpolation=cv2.INTER_AREA).astype(np.float32)
 

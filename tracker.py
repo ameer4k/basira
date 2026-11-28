@@ -38,7 +38,7 @@ from brain import Brain
 from call_audio import CallDucker
 from learn import Learning
 from look import SAY_CHART, SAY_FAIL, SAY_LOOKING, Looker, play_series, save_note
-from scene import Conversation, FrameBuffer, SceneMemory, SheetLibrary
+from scene import Conversation, FrameBuffer, SceneMemory, SheetLibrary, find_call_video
 from common import (ARUCO_DICT, CACHE, MODELS, ROOT, box_center, box_contains, diagram_to_sheet, load_elements,
                     load_meta, marker_sheet_corners, open_camera, sheet_to_diagram)
 
@@ -106,6 +106,7 @@ class Source:
         self.spec = spec
         self.sct = None
         self.fail_since = None
+        self.auto = False
         if spec == "screen":
             import mss
             self.sct = getattr(mss, "MSS", mss.mss)()
@@ -113,7 +114,10 @@ class Source:
             if not region and saved.exists():
                 region = saved.read_text().strip()
                 print("Using saved screen region", region)
-            if region:
+            if region == "auto":  # find the call video on screen by itself (full screen, moved, resized)
+                self.auto, self.auto_t, self.auto_box, self.auto_cand = True, 0.0, None, (None, 0)
+                self.mon = self.sct.monitors[1]
+            elif region:
                 x, y, w, h = [int(v) for v in region.split(",")]
                 self.mon = {"left": x, "top": y, "width": w, "height": h}
             else:
@@ -129,7 +133,23 @@ class Source:
         self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
 
     def read(self):
-        if self.sct:
+        if self.sct and self.auto:
+            full = cv2.cvtColor(np.array(self.sct.grab(self.mon)), cv2.COLOR_BGRA2BGR)
+            now = time.time()
+            if now - self.auto_t > 1.5 or self.auto_box is None and now - self.auto_t > 0.3:
+                self.auto_t = now
+                box = find_call_video(full)
+                if box and box != self.auto_box:  # accept a new box when two checks in a row agree (no jitter)
+                    same = self.auto_cand[0] and all(abs(a - b) < 12 for a, b in zip(box, self.auto_cand[0]))
+                    self.auto_cand = (box, self.auto_cand[1] + 1 if same else 1)
+                    if self.auto_box is None or self.auto_cand[1] >= 2:
+                        self.auto_box = box
+                        print("[screen] call video found at", box)
+            if self.auto_box is None:
+                return full
+            x, y, w, h = self.auto_box
+            frame = full[y:y + h, x:x + w].copy()
+        elif self.sct:
             frame = cv2.cvtColor(np.array(self.sct.grab(self.mon)), cv2.COLOR_BGRA2BGR)
         else:
             ok, frame = self.cap.read()
@@ -732,7 +752,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--sheet", required=True)
     ap.add_argument("--source", default="0", help="webcam index, video URL, or 'screen'")
-    ap.add_argument("--region", help="x,y,w,h screen region when --source screen")
+    ap.add_argument("--region", help="x,y,w,h screen region when --source screen, or 'auto' to find the call video")
     ap.add_argument("--flip", action="store_true", help="mirror the image")
     ap.add_argument("--audio-device", help="pygame output device name (see: python audio.py --list)")
     ap.add_argument("--announce-delay", type=float, default=0.25, help="s the finger must rest before a name is spoken")

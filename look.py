@@ -24,6 +24,10 @@ slide on a screen or projector, a whiteboard, a printed or book page, a chart, a
 It may be tilted, partly cut off or photographed from an angle.
 
 TASK: {task}
+{history}
+{scene}
+This is a live spoken conversation: be warm and personal like a friendly tutor, use the recent turns for follow-ups,
+and when useful end with one short offer (e.g. «بدك أقرألك النص كله؟», «بدك أشرحلك الرسم أكتر؟»).
 
 Rules:
 - Speak simple, natural Palestinian Arabic, like a helpful classmate. If the material is in English, keep technical
@@ -42,7 +46,9 @@ Return ONLY JSON:
   "title": "the title or main topic, in its original language",
   "speech": "what Basira says aloud, in Arabic",
   "text": "the important visible text, verbatim and short (original language)",
-  "series": []}}
+  "series": [],
+  "need_image": false}}
+"need_image": true ONLY if you were given scene notes instead of an image and they are not enough to answer.
 "series": ONLY if the image contains a line chart or bar chart, up to 24 numbers giving its data from left to right
 (read as accurately as possible, same order as the x-axis); otherwise an empty list."""
 
@@ -90,13 +96,19 @@ class Looker:
         self._client = None
         self.last_model = None
 
-    def look(self, frame, mode="summary", wav_bytes=None, mime="audio/wav"):
+    def look(self, frame, mode="summary", wav_bytes=None, mime="audio/wav", history="", scene=None):
+        """frame=None + scene=notes -> answer from what Basira already understood (faster, no image upload)."""
         from google.genai import types
 
         if self._client is None:
             self._client = gemini_client()
-        prompt = PROMPT.format(task=TASKS.get(mode, TASKS["summary"]))
-        contents = [types.Part.from_bytes(data=encode_frame(frame), mime_type="image/jpeg")]
+        scene_txt = ""
+        if frame is None and scene:
+            scene_txt = ("NO IMAGE this time: the student is still looking at the same thing you analysed a moment ago. "
+                         "Your notes about it:\n" + scene + "\nAnswer from these notes; if they are not enough, set "
+                         "need_image to true and say «لحظة، خليني أطّلع من جديد».")
+        prompt = PROMPT.format(task=TASKS.get(mode, TASKS["summary"]), history=history, scene=scene_txt)
+        contents = [] if frame is None else [types.Part.from_bytes(data=encode_frame(frame), mime_type="image/jpeg")]
         if wav_bytes:
             contents.append(types.Part.from_bytes(data=wav_bytes, mime_type=mime))
         contents.append(prompt)

@@ -32,7 +32,7 @@ FAKE_ANSWER = {"transcript": "", "kind": "slide", "title": "Ohm's Law",
                "text": "Ohm's Law\nV = I x R", "series": [2, 4, 6, 8, 10]}
 
 
-def session(frame, keys, finger, max_s, looker_fn=None, ask_fn=None, extra=None):
+def session(frame, keys, finger, max_s, looker_fn=None, ask_fn=None, extra=None, converse=False, level=None):
     said, beeps, calls = [], [], {"look": [], "ask": [], "duck": [], "rec": 0}
 
     class FakeAudio:
@@ -72,14 +72,21 @@ def session(frame, keys, finger, max_s, looker_fn=None, ask_fn=None, extra=None)
     cv2.destroyAllWindows = lambda: None
     try:
         args = types.SimpleNamespace(sheet="sample_circuit", source="0", region=None, flip=False, audio_device=None,
-                                     announce_delay=0.25, dwell=1.5, mic=None, palm_ask=True, duck_call=False)
+                                     announce_delay=0.25, dwell=1.5, mic=None, palm_ask=True, duck_call=False,
+                                     converse=converse)
         app = tracker.Basira(args)
 
-        def fake_look(fr, mode, wav=None, mime="audio/wav"):
-            calls["look"].append((mode, wav, fr.shape))
-            return looker_fn(mode) if looker_fn else dict(FAKE_ANSWER)
+        def fake_look(fr, mode, wav=None, mime="audio/wav", history="", scene=None):
+            calls["look"].append((mode, wav, None if fr is None else fr.shape))
+            calls.setdefault("look_ctx", []).append({"history": history, "scene": scene})
+            if looker_fn:
+                try:
+                    return looker_fn(mode, fr)
+                except TypeError:
+                    return looker_fn(mode)
+            return dict(FAKE_ANSWER)
 
-        def fake_ask(wav, cur=None, mime="audio/wav", frame=None):
+        def fake_ask(wav, cur=None, mime="audio/wav", frame=None, history=""):
             calls["ask"].append(wav)
             calls.setdefault("ask_frames", []).append(None if frame is None else frame.shape)
             return ask_fn() if ask_fn else {"transcript": "وين البطارية", "intent": "find", "target_id": "battery",
@@ -92,6 +99,8 @@ def session(frame, keys, finger, max_s, looker_fn=None, ask_fn=None, extra=None)
 
         app.brain.start_recording = start_rec
         app.brain.stop_recording = lambda: b"RIFFfakewav"
+        if level:
+            app.brain.level = lambda seconds=0.25: level(time.time() - app.rec_t0)
 
         class Duck:
             ok = True
@@ -205,6 +214,68 @@ def boom(mode):
 
 app, said, beeps, calls, ev = session(SLIDE, {0.3: "l"}, lambda a, t: [], 1.2, looker_fn=boom)
 check("look: Gemini error -> spoken fallback, app keeps running", look.SAY_FAIL in said, str(said[-2:]))
+
+# 7) a DIFFERENT prepared sheet (graph) while Basira was started on the circuit: recognised and switched
+gimg = cv2.imread(str(ROOT / "sheets" / "sample_graph.sheet.png"))
+graph_frame = cv2.warpPerspective(gimg, M, (1280, 720), borderValue=(90, 90, 90))
+gmeta = load_meta("sample_graph")
+
+
+def on_heating_line(app_, t):
+    if t < 2.0:
+        return []
+    from common import diagram_to_sheet
+    sx, sy = diagram_to_sheet((330, 480), gmeta)  # middle of the rising heating line
+    x, y = cv2.perspectiveTransform(np.float32([[[sx, sy]]]), M)[0][0]
+    return [{"x": float(x), "y": float(y), "pointing": True, "open": False, "score": 2.0}]
+
+
+app, said, beeps, calls, ev = session(graph_frame, {}, on_heating_line, 3.5)
+sw = [e for e in ev if e["ev"] == "sheet_switch"]
+check("sheets: graph recognised although started on the circuit", sw and app.sheet_name == "sample_graph", str(sw))
+ann = [e["el"] for e in ev if e["ev"] == "announce"]
+check("sheets: finger on the graph names GRAPH parts, not circuit parts", ann and ann[0] == "heating_line", str(ann))
+
+# 8) conversation: one question, then Basira listens again by itself; speech then silence -> follow-up sent,
+#    and the follow-up carries the conversation history and reuses the scene memory (no image upload)
+def speech_then_silence(dt):
+    return 1500.0 if 0.5 < dt < 1.4 else 20.0
+
+
+app, said, beeps, calls, ev = session(SLIDE, {0.3: " ", 0.9: " "}, lambda a, t: [], 6.0, converse=True,
+                                      level=speech_then_silence)
+check("conversation: Basira listens again after answering", calls["rec"] >= 2 and any(e["ev"] == "listen_again"
+                                                                                     for e in ev), f"rec={calls['rec']}")
+check("conversation: follow-up sent after the student stops talking", len(calls["look"]) >= 2, str(calls["look"]))
+ctx = calls.get("look_ctx", [])
+check("conversation: follow-up includes the earlier turns", len(ctx) >= 2 and "Basira:" in ctx[1]["history"],
+      str(ctx[1:2])[:200])
+check("speed: same scene -> follow-up answered from memory without re-sending the image",
+      len(calls["look"]) >= 2 and calls["look"][1][2] is None and ctx[1]["scene"], str(calls["look"][:2]))
+for p in set((ROOT / "logs").glob("*")) - notes_before:
+    p.unlink()
+
+# 9) conversation ends quietly on silence
+app, said, beeps, calls, ev = session(SLIDE, {0.3: " ", 0.9: " "}, lambda a, t: [], 8.0, converse=True,
+                                      level=lambda dt: 10.0)
+check("conversation: silence ends it (no empty question sent)", any(e["ev"] == "conversation_end" for e in ev)
+      and len(calls["look"]) == 1, str([e["ev"] for e in ev][-5:]))
+for p in set((ROOT / "logs").glob("*")) - notes_before:
+    p.unlink()
+
+# 10) memory not enough -> Basira looks again with the image by itself
+def needs(mode, fr):
+    if fr is None:
+        return dict(FAKE_ANSWER, need_image=True, speech="لحظة، خليني أطّلع من جديد")
+    return dict(FAKE_ANSWER, series=[])
+
+
+app, said, beeps, calls, ev = session(SLIDE, {0.3: "l", 1.0: " ", 1.5: " "}, lambda a, t: [], 3.5, looker_fn=needs)
+modes = [(c[0], c[2] is None) for c in calls["look"]]
+check("speed: memory not enough -> automatic re-look WITH the image", modes[-2:] == [("question", True),
+                                                                                  ("question", False)], str(modes))
+for p in set((ROOT / "logs").glob("*")) - notes_before:
+    p.unlink()
 
 # 6) frame encoding keeps slide text readable (long side <= 1600, JPEG)
 big = cv2.resize(SLIDE, (2560, 1440))

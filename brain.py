@@ -20,6 +20,11 @@ descriptions and positions (box_2d = [ymin,xmin,ymax,xmax], 0..1000, y grows dow
 DIAGRAM:
 {diagram}
 
+{history}
+You are in a live spoken conversation: be warm and personal like a friendly tutor, keep the conversation going
+(use the recent turns above for follow-ups like «وشو يعني هاد؟»), and when useful end with one short offer or
+question (e.g. «بدك أوصلك عليها؟», «بدك أختبرك؟»).
+
 The student's finger is currently on: {current}.
 
 You ALSO get an IMAGE: what is in front of the student RIGHT NOW (from their glasses or phone camera).
@@ -115,7 +120,21 @@ class Brain:
         return buf.getvalue()
 
     # ---------- reasoning ----------
-    def ask(self, wav_bytes, current_id=None, mime="audio/wav", frame=None):
+    def level(self, seconds=0.25):
+        """Loudness (RMS) of the last `seconds` of the recording: used to detect when the student stops talking."""
+        with self._lock:
+            if not self._frames:
+                return 0.0
+            need, chunks = int(self._sr * seconds), []
+            for f in reversed(self._frames):
+                chunks.append(f)
+                need -= len(f)
+                if need <= 0:
+                    break
+        a = np.concatenate(chunks[::-1]).astype(np.float32)
+        return float(np.sqrt((a * a).mean())) if a.size else 0.0
+
+    def ask(self, wav_bytes, current_id=None, mime="audio/wav", frame=None, history=""):
         from google.genai import types
 
         if self._client is None:
@@ -125,7 +144,7 @@ class Brain:
             el = next((e for e in self.elements["elements"] if e["id"] == current_id), None)
             if el:
                 cur = f'{el["id"]} ({el["label_ar"]})'
-        prompt = SYSTEM.format(diagram=json.dumps(self.elements, ensure_ascii=False), current=cur)
+        prompt = SYSTEM.format(diagram=json.dumps(self.elements, ensure_ascii=False), current=cur, history=history)
         contents = [types.Part.from_bytes(data=wav_bytes, mime_type=mime), prompt]
         if frame is not None:  # what is in front of the student now, so questions about other things work too
             from look import encode_frame

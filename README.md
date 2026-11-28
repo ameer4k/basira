@@ -54,7 +54,8 @@ python tracker.py --sheet circuit --source screen [--region x,y,w,h]    # WhatsA
 ```
 Keys: `SPACE` start/stop voice question · `E` explain whole diagram · `D` describe element under finger · `1-9` guide to element N (backup if voice fails) · `S` stop · `M` mute beeps · `V` record demo video · `P` screenshot · `Q` quit.
 Look keys: `L` what is in front of me · `K` read it aloud · `SPACE` with no prepared sheet in view = question about the camera image.
-Glasses flags: `--mic "Stereo Mix"` (hear the student through the glasses) · `--duck-call` (no echo) · `--palm-ask` (hold an open hand up to ask, lower it to send).
+Any prepared sheet is **recognised automatically** (all sheets share the same corner markers; Basira compares the drawing). Questions always include the camera image, follow-ups remember the conversation, and an unchanged scene is answered from memory (faster).
+Glasses flags: `--converse` (after each answer Basira listens again: talk back and forth, silence ends it) · `--mic "Stereo Mix"` (hear the student through the glasses) · `--duck-call` (no echo) · `--palm-ask` (hold an open hand up to ask, lower it to send).
 Learning keys: `T` quiz (start/stop) · `N` what is the part under the finger connected to · `R` guided tour · `G` graph sound on/off. Voice works too: "اختبرني", "شو موصول بالمقاومة؟".
 Tuning: `--announce-delay 0.25` (s before a name is spoken), `--dwell 2.5` (s before the description). Sessions are logged to `logs/`; run `python tools/report.py` for test evidence.
 

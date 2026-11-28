@@ -18,6 +18,8 @@ Look mode (look.py, any slide / board / page / chart, needs internet):
   SPACE with no prepared sheet in view -> the question is answered from the camera image
   --palm-ask: hold an OPEN HAND up to ask (speak while it is open, lower it to send) - hands-free for blind users
   --mic "Stereo Mix": listen through the glasses call    --duck-call: keep the call muted except while listening (no echo)
+  --converse: after each answer Basira listens again by itself (talk back and forth; silence ends the conversation)
+Any prepared sheet is recognised automatically (they all share the same corner markers; the drawing tells them apart).
 Every session is logged to logs/session-*.jsonl -> python tools/report.py for test evidence.
 """
 import argparse
@@ -36,6 +38,7 @@ from brain import Brain
 from call_audio import CallDucker
 from learn import Learning
 from look import SAY_CHART, SAY_FAIL, SAY_LOOKING, Looker, play_series, save_note
+from scene import Conversation, FrameBuffer, SceneMemory, SheetLibrary
 from common import (ARUCO_DICT, CACHE, MODELS, ROOT, box_center, box_contains, diagram_to_sheet, load_elements,
                     load_meta, marker_sheet_corners, open_camera, sheet_to_diagram)
 
@@ -246,6 +249,20 @@ class Basira:
         self.palm_rec = False
         self.rec_t0 = 0.0
         self.ducker = CallDucker(getattr(args, "duck_call", False))
+        self.library = SheetLibrary()
+        self.sheet_name = args.sheet
+        self.sheet_check = 0.0
+        self.sheet_votes = (None, 0)
+        self.frames = FrameBuffer()
+        self.convo = Conversation()
+        self.scene = SceneMemory()
+        self.converse = getattr(args, "converse", False)
+        self.follow_up = False
+        self.auto_rec = False
+        self.heard = False
+        self.last_voice = 0.0
+        self.noise = 0.0
+        self.last_speaking = 0.0
         if self.ducker.ok:
             print("[call audio] call muted on the laptop except while listening:", self.ducker.call_muted(True))
         self.results = queue.Queue()
@@ -393,6 +410,8 @@ class Basira:
         print("[student]", r.get("transcript"), "->", r.get("intent"), r.get("target_id"))
         self.log("answer", transcript=r.get("transcript"), intent=r.get("intent"),
                  target=r.get("target_id"), latency=r.get("_latency"))
+        self.convo.add("student", r.get("transcript"))
+        self.convo.add("basira", r.get("speech"))
         intent = r.get("intent")
         if intent == "stop":
             self.target = None
@@ -423,17 +442,19 @@ class Basira:
         # a prepared sheet in view -> diagram tutor; anything else (slide, board, page...) -> look at the camera image
         if self.page.H is None and self.last_frame is not None:
             return self.look("question", wav)
+        self.follow_up = self.converse
         self.audio.say(PHRASES["thinking"])
         cur = self.cur
-        frame = self.last_frame.copy() if self.last_frame is not None else None
+        frame = self.frames.best(1.0)
         self.pending += 1
+        history = self.convo.text()
 
         self.ai_calls += 1  # shown on screen: the only live AI use is a spoken question
 
         def work():
             try:
                 t0 = time.time()
-                r = self.brain.ask(wav, cur, frame=frame)
+                r = self.brain.ask(wav, cur, frame=frame, history=history)
                 r["_latency"] = round(time.time() - t0, 2)
                 self.results.put(r)
             except Exception as e:  # noqa: BLE001
@@ -441,24 +462,29 @@ class Basira:
         threading.Thread(target=work, daemon=True).start()
 
     # ----- look mode: any slide / board / page / chart (one still frame, only when asked)
-    def look(self, mode, wav=None):
+    def look(self, mode, wav=None, force_image=False):
         if self.last_frame is None:
             return
-        frame = self.last_frame.copy()
+        frame = self.frames.best(1.0)
         self.target = None
         self.learn.stop()
-        self.audio.say(SAY_LOOKING, interrupt=True)
+        # same thing still in front of the camera + a follow-up question -> answer from memory (faster, no upload)
+        reuse = mode == "question" and not force_image and self.scene.same_scene(frame)
+        notes = self.scene.notes if reuse else None
+        history = self.convo.text()
+        self.follow_up = self.converse and wav is not None
+        self.audio.say(PHRASES["thinking"] if reuse else SAY_LOOKING, interrupt=True)
         self.ai_calls += 1
         self.pending += 1
-        self.log("look_start", mode=mode, voice=bool(wav))
+        self.log("look_start", mode=mode, voice=bool(wav), from_memory=reuse)
 
         def work():
             t0 = time.time()
             try:
-                r = self.looker.look(frame, mode, wav)
+                r = self.looker.look(None if reuse else frame, mode, wav, history=history, scene=notes)
             except Exception as e:  # noqa: BLE001
                 r = {"error": str(e)}
-            r.update(_look=True, _mode=mode, _latency=round(time.time() - t0, 2), _frame=frame)
+            r.update(_look=True, _mode=mode, _latency=round(time.time() - t0, 2), _frame=frame, _reuse=reuse, _wav=wav)
             self.results.put(r)
         threading.Thread(target=work, daemon=True).start()
 
@@ -468,8 +494,15 @@ class Basira:
             self.log("error", where="look", msg=str(r["error"])[:300])
             self.audio.say(SAY_FAIL, interrupt=True)
             return
+        if r.get("_reuse") and r.get("need_image"):  # memory wasn't enough: look again with the image
+            self.log("look_refresh")
+            return self.look(r["_mode"], r.get("_wav"), force_image=True)
         print(f"[look:{r['_mode']}] {r.get('kind')} | {r.get('title')} | {r.get('speech')}")
         self.audio.say(r.get("speech", ""), interrupt=True)
+        self.convo.add("student", r.get("transcript") or {"summary": "شو قدامي؟", "read": "اقرأ"}.get(r["_mode"], ""))
+        self.convo.add("basira", r.get("speech"))
+        if not r.get("_reuse"):
+            self.scene.remember(r["_frame"], r)
         if len(r.get("series", [])) >= 3:
             self.audio.say(SAY_CHART)
             play_series(self.audio, r["series"])
@@ -479,7 +512,66 @@ class Basira:
         except Exception as e:  # noqa: BLE001
             print("[look] notes:", e)
         self.log("look", mode=r["_mode"], kind=r.get("kind"), title=r.get("title"), transcript=r.get("transcript"),
-                 points=len(r.get("series", [])), latency=r.get("_latency"))
+                 points=len(r.get("series", [])), latency=r.get("_latency"), from_memory=r.get("_reuse"))
+
+    def recognise_sheet(self, frame):
+        """All sheets share the same markers: tell them apart by the drawing, switch the active diagram if needed."""
+        name, score, second = self.library.identify(frame, self.page.H, self.meta)
+        if not name or score < 0.35 or score - second < 0.1 or name == self.sheet_name:
+            self.sheet_votes = (None, 0)
+            return
+        votes = self.sheet_votes[1] + 1 if self.sheet_votes[0] == name else 1
+        self.sheet_votes = (name, votes)
+        if votes >= 2:
+            self.switch_sheet(name, score)
+
+    def switch_sheet(self, name, score=0.0):
+        s = self.library.sheets[name]
+        self.sheet_name, self.meta, self.data = name, s["meta"], s["data"]
+        self.els = self.data["elements"]
+        self.page.meta = self.meta
+        self.brain.elements = self.data
+        self.learn.stop()
+        self.learn = Learning(self)
+        self.target = self.cur = self.announced = self.described = None
+        self.scene.forget()
+        self.sheet_votes = (None, 0)
+        self.audio.prefetch(speech_texts(self.data) + self.learn.speech_texts())
+        self.audio.say(f"هاي رسمة تانية: {self.data.get('title_ar', '')}", interrupt=True)
+        self.log("sheet_switch", sheet=name, score=round(score, 3))
+        print(f"[sheets] now: {name} ({score:.2f})")
+
+    def converse_tick(self, now):
+        """Talk back and forth: after an answer, listen again by itself; stop on silence."""
+        if self.audio.speaking():
+            self.last_speaking = now
+        if not self.recording:
+            if (self.follow_up and not self.pending and not self.audio.speaking()
+                    and now - self.last_speaking > 0.5 and now > self.palm_block - 2.0):
+                self.follow_up = False
+                self.auto_rec, self.heard, self.noise = True, False, 0.0
+                self.log("listen_again")
+                self.toggle_record()
+            return
+        if not self.auto_rec:
+            return
+        lvl = self.brain.level()
+        if now - self.rec_t0 < 0.3:
+            self.noise = max(self.noise, lvl)
+            return
+        if lvl > max(400.0, 3 * self.noise):
+            self.heard, self.last_voice = True, now
+        if self.heard and now - self.last_voice > 1.2 or now - self.rec_t0 > 15:
+            self.auto_rec = False
+            self.toggle_record()  # send the follow-up question
+        elif not self.heard and now - self.rec_t0 > 5:
+            self.auto_rec = False  # silence: the conversation ends quietly
+            self.recording = False
+            self.brain.stop_recording()
+            if self.ducker.ok:
+                self.ducker.call_muted(True)
+            self.audio.beep(330, 0.08)
+            self.log("conversation_end")
 
     def palm_tick(self, tips, now):
         """Hands-free asking: hold an open hand up ~0.8 s -> listening; lower/close it -> the question is sent."""
@@ -521,7 +613,8 @@ class Basira:
             status += f"  TARGET:{self.el(self.target)['label_en']}"
         status += self.learn.status()
         if self.recording:
-            status += "  [MIC" + (" palm" if self.palm_rec else "") + "]"
+            status += "  [MIC" + (" palm" if self.palm_rec else " auto" if self.auto_rec else "") + "]"
+        status += f"  {self.sheet_name}"
         if self.writer is not None:
             status += "  [VIDEO]"
         status += f"  {self.fps:4.1f}fps"
@@ -539,11 +632,15 @@ class Basira:
                 continue
             now = time.time()
             self.last_frame = frame.copy()  # clean image (before the overlay) for look mode
+            self.frames.push(self.last_frame, now)
             corners, ids = self.page.update(frame)
             tips = self.finger.tips(frame)
             tip = pos = eid = None
             self.fps = 0.9 * self.fps + 0.1 / max(now - self._t_prev, 1e-3)
             self._t_prev = now
+            if self.page.H is not None and now - self.sheet_check > 0.7:
+                self.sheet_check = now
+                self.recognise_sheet(frame)
             if self.page.H is not None:
                 tip = self.pick_tip(tips)
                 self.page_lost_said = False
@@ -561,6 +658,7 @@ class Basira:
 
             if self.palm_ask:
                 self.palm_tick(tips, now)
+            self.converse_tick(now)
             if self.target and not self.recording:
                 self.guide(pos, eid, now)
             elif self.learn.busy() and not self.recording:  # quiz: the student answers by touch, names are not announced
@@ -600,6 +698,10 @@ class Basira:
                 self.audio.say(self.el(self.cur).get("description_ar", ""), interrupt=True)
             elif k == ord("s"):
                 self.target = None
+                self.follow_up = False
+                if self.recording and self.auto_rec:
+                    self.auto_rec = self.recording = False
+                    self.brain.stop_recording()
                 self.learn.stop()
                 self.audio.stop()
             elif k == ord("m"):
@@ -637,6 +739,7 @@ if __name__ == "__main__":
     ap.add_argument("--dwell", type=float, default=2.5, help="s on the same part before its description is spoken")
     ap.add_argument("--mic", help='input device name part, e.g. "Stereo Mix" to listen through the glasses call')
     ap.add_argument("--palm-ask", action="store_true", help="hold an open hand up to ask a question (hands-free)")
+    ap.add_argument("--converse", action="store_true", help="after each answer, listen again (talk back and forth)")
     ap.add_argument("--duck-call", action="store_true",
                     help="keep the call muted on the laptop except while listening (no echo with Stereo Mix)")
     Basira(ap.parse_args()).run()

@@ -1,13 +1,23 @@
 # Prompt & design iteration log (evidence for "Quality of AI use", 25 pts)
 
-Record every meaningful change: what was wrong → what we changed → result. Keep it honest and short.
+Every change below was measured with our own evaluation scripts on Ameer's laptop (free-tier Gemini, 28 Nov 2026).
+Full result tables: [`eval_annotation.md`](eval_annotation.md) · [`eval_brain.md`](eval_brain.md).
 
-| # | Time | Component | Problem observed | Change | Result |
+| # | Time | Component | Problem observed | Change | Measured result |
 |---|---|---|---|---|---|
-| 1 | 10:30 | design | A screen-reader-style "describe the whole image" approach loses the spatial structure of diagrams | Designed finger-guided exploration: the AI labels the parts once, and local hand tracking does the real-time work | Instant responses, works offline after labelling |
-| 2 | 10:40 | annotate.py v1 | — | First prompt: elements + boxes + Arabic labels + spoken summary without visual words | (fill after first real diagram) |
-| 3 | 10:45 | brain.py v1 | Risk of made-up answers | Added the rule: say "مش متأكد، الأحسن تسأل معلمك" instead of guessing | (fill after Phase 3 tests) |
+| 1 | 10:30 | design | Describing the whole picture (what existing apps do) loses the diagram's spatial structure, and streaming video to AI is slow, costly and not private | **Finger-guided exploration**: AI labels the parts **once**; local hand tracking does the real-time work | Instant feedback, works offline after labelling, 1 AI call per diagram |
+| 2 | 10:45 | brain | Risk of confident made-up answers | Rule: say «مش متأكد، الأحسن تسأل معلمك» instead of guessing; answers grounded in the verified diagram data | — |
+| 3 | 11:20 | models | Hard-coded model names were retired (404) on the free tier | `check_gemini.py` lists available models and auto-picks the newest working one | Picked `gemini-3.6-flash` |
+| 4 | 11:35 | models | Free-tier spikes: 503 "high demand" / 429 quota → errors and 28–30 s answers | Automatic fallback chain (lite models first, separate quota), 60 s timeout, one short back-off pass | No failed calls in the next runs |
+| 5 | 11:39 | annotate v1 | AI returned only **4 elements**: big components only, no wires, no battery poles. A blind student touching a wire heard nothing | — (baseline) | **6/14 parts found (43%)** |
+| 6 | 11:43 | annotate **v2** | Same | Prompt asks for **fine granularity**: sub-parts (terminals, chambers, axes), **one element per wire/vessel/arrow segment**, labels belong to their part, 8–30 elements | **12/14 parts found (86%)**, 12 elements |
+| 7 | 11:50 | annotate post-processing | AI wire boxes are 1–2 px thin, so a fingertip (~1.5 cm) would almost never "hit" them | Minimum touchable box size (40/1000 of the page) applied to every element | Wires become touchable without the AI having to be pixel-perfect |
+| 8 | 11:41 | brain v1 | 2/10 failed with *400 INVALID_ARGUMENT* on a fallback model that doesn't allow turning "thinking" off | Per-model retry with a simpler config | — |
+| 9 | 11:44 | brain v2 | — | (fixes 4 + 8) | **10/10 correct intent, median 2.9 s, 0 visual words** (`gemini-3.6-flash`) |
+| 10 | 11:46 | model choice | Is the faster "lite" model good enough for live questions? | Same 10 questions on `gemini-3.5-flash-lite` | **7/10, median 2.6 s**: 3 replies in the wrong JSON shape → **keep flash as primary**, lite only as fallback, and accept list-wrapped JSON |
 
-## Voice-question test results (P2 Phase 3)
-| Question | Expected intent | Got | ✓/✗ | Latency (s) |
-|---|---|---|---|---|
+## Design decisions driven by user needs (design thinking)
+- **No visual language**: every reply is checked for «شوف / شايف». Result: 0 in all runs.
+- **Dialect**: Palestinian/Jordanian Arabic voice and wording. The test questions themselves are spoken in dialect by a different synthetic voice.
+- **Touch first**: the AI answer says *where* to move ("حرّك إصبعك لفوق جهة البطارية"), and the deterministic guide (beeps + directions) takes over.
+- **Teacher in the loop**: AI labels are reviewed once (review image + editable JSON), then shared with all students.

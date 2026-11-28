@@ -9,15 +9,19 @@ import json
 
 import cv2
 
-import os
-
-from common import gemini_client, parse_json, sheet_paths
+from common import generate, gemini_client, parse_json, sheet_paths
 
 PROMPT = """You annotate an educational diagram from the Palestinian school curriculum for a BLIND student
 who will explore the PRINTED diagram with one finger while an AI voice guides them.
 
-Identify every meaningful element a teacher would point at: parts, components, regions, labels,
-axes, key points, arrows that carry meaning. 5 to 25 elements. No duplicates.
+Identify every meaningful element a teacher would point at, at FINE granularity, because the student explores
+by touch and needs to know what is under the finger everywhere on the drawing:
+- every component or organ/part, AND its important sub-parts (e.g. the positive and negative terminals of a
+  battery, the chambers of the heart, the axes and key points of a graph);
+- every connecting line, wire segment, vessel or arrow between two parts as its OWN element
+  (one element per straight segment, named after what it connects);
+- text labels belong to the part they name (do not create separate elements for label text).
+8 to 30 elements. No duplicates, no element covering the whole image.
 
 Return ONLY JSON with this exact shape:
 {
@@ -38,10 +42,21 @@ box_2d is integers normalised 0..1000 relative to this image and must TIGHTLY co
 (include its text label only if the label sits on/next to it)."""
 
 
+MIN_SIZE = 40  # a fingertip is ~1.5 cm: thin wires/lines get a touchable box (units of 0..1000)
+
+
 def clamp_box(b):
     b = [max(0, min(1000, int(round(v)))) for v in b]
     ymin, xmin, ymax, xmax = b
-    return [min(ymin, ymax), min(xmin, xmax), max(ymin, ymax), max(xmin, xmax)]
+    ymin, ymax = min(ymin, ymax), max(ymin, ymax)
+    xmin, xmax = min(xmin, xmax), max(xmin, xmax)
+    if ymax - ymin < MIN_SIZE:
+        c = (ymin + ymax) / 2
+        ymin, ymax = max(0, int(c - MIN_SIZE / 2)), min(1000, int(c + MIN_SIZE / 2))
+    if xmax - xmin < MIN_SIZE:
+        c = (xmin + xmax) / 2
+        xmin, xmax = max(0, int(c - MIN_SIZE / 2)), min(1000, int(c + MIN_SIZE / 2))
+    return [ymin, xmin, ymax, xmax]
 
 
 def annotate(name):
@@ -50,11 +65,13 @@ def annotate(name):
     p = sheet_paths(name)
     img_bytes = p["diagram"].read_bytes()
     client = gemini_client()
-    resp = client.models.generate_content(
-        model=os.environ.get("GEMINI_ANNOTATE_MODEL") or os.environ.get("GEMINI_MODEL", "gemini-3.5-flash"),
+    resp, model = generate(
+        client,
         contents=[types.Part.from_bytes(data=img_bytes, mime_type="image/png"), PROMPT],
         config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.2),
+        kind="annotate",
     )
+    print(f"[annotate] model: {model}")
     data = parse_json(resp.text)
     seen = set()
     for i, el in enumerate(data["elements"]):

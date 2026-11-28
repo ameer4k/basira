@@ -9,9 +9,7 @@ import wave
 
 import numpy as np
 
-import os
-
-from common import gemini_client, parse_json
+from common import generate, gemini_client, parse_json
 
 MIC_SR = 16000
 
@@ -92,14 +90,12 @@ class Brain:
         prompt = SYSTEM.format(diagram=json.dumps(self.elements, ensure_ascii=False), current=cur)
         contents = [types.Part.from_bytes(data=wav_bytes, mime_type=mime), prompt]
         cfg = dict(response_mime_type="application/json", temperature=0.3)
-        try:  # turn thinking off for speed where the model supports it
-            config = types.GenerateContentConfig(**cfg, thinking_config=types.ThinkingConfig(thinking_budget=0))
-            resp = self._client.models.generate_content(model=os.environ.get("GEMINI_MODEL", "gemini-3.5-flash"), contents=contents, config=config)
-        except Exception:  # noqa: BLE001
-            resp = self._client.models.generate_content(
-                model=os.environ.get("GEMINI_MODEL", "gemini-3.5-flash"), contents=contents,
-                config=types.GenerateContentConfig(**cfg))
+        fast_cfg = types.GenerateContentConfig(**cfg, thinking_config=types.ThinkingConfig(thinking_budget=0))
+        resp, model = generate(self._client, contents, fast_cfg, alt_config=types.GenerateContentConfig(**cfg))
+        self.last_model = model
         out = parse_json(resp.text)
+        if isinstance(out, list):  # some lite models wrap the object in a list
+            out = next((o for o in out if isinstance(o, dict)), {})
         ids = {e["id"] for e in self.elements["elements"]}
         if out.get("target_id") not in ids:
             out["target_id"] = None

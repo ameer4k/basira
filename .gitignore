@@ -12,3 +12,5 @@ sheets/*.png
 push_to_github.bat
 push_update.bat
 logs/*.jsonl
+sheets/*_ai.*
+*_run.txt

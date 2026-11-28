@@ -12,6 +12,7 @@ import sys
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.stdout.reconfigure(line_buffering=True)
 sys.path.insert(0, str(ROOT))
 import annotate  # noqa: E402
 from common import load_elements, sheet_paths  # noqa: E402
@@ -52,7 +53,7 @@ for g in gt:
     found += ok
     rows.append((g["label_en"], g["id"], best["label_ar"] if best else "-", best_iou, ok))
 
-model = os.environ.get("GEMINI_ANNOTATE_MODEL") or os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
+model = os.environ.get("GEMINI_ANNOTATE_MODEL") or os.environ.get("GEMINI_MODEL", "?")
 prompt_v = hashlib.md5(annotate.PROMPT.encode()).hexdigest()[:6]
 lines = [f"\n## {time.strftime('%Y-%m-%d %H:%M')} · model `{model}` · prompt `{prompt_v}` · {dt:.1f}s",
          f"Ground-truth parts found: **{found}/{len(gt)} ({100 * found / len(gt):.0f}%)**, AI returned {len(ai)} elements.",

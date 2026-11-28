@@ -12,6 +12,7 @@ import sys
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.stdout.reconfigure(line_buffering=True)
 sys.path.insert(0, str(ROOT))
 from brain import Brain  # noqa: E402
 from common import CACHE, load_elements  # noqa: E402
@@ -37,6 +38,8 @@ async def synth(text, path):
     await edge_tts.Communicate(text, VOICE).save(str(path))
 
 
+if "--model" in sys.argv:  # compare models fairly: python tools/eval_brain.py --model gemini-3.5-flash-lite
+    os.environ["GEMINI_MODEL"] = sys.argv[sys.argv.index("--model") + 1]
 qdir = CACHE / "eval"
 qdir.mkdir(exist_ok=True)
 brain = Brain(load_elements("sample_circuit"))
@@ -52,14 +55,15 @@ for i, (q, intent, target) in enumerate(TESTS, 1):
         lat.append(dt)
         ok = r.get("intent") == intent and (target is None or r.get("target_id") == target)
         visual = any(v in (r.get("speech") or "") for v in VISUAL)
-        rows.append((q, f"{intent}/{target or '-'}", f"{r.get('intent')}/{r.get('target_id') or '-'}", dt, ok,
+        used = getattr(brain, "last_model", "?")
+        rows.append((q, f"{intent}/{target or '-'}", f"{r.get('intent')}/{r.get('target_id') or '-'} ({used})", dt, ok,
                      visual, (r.get("speech") or "").replace("\n", " ")[:90]))
     except Exception as e:  # noqa: BLE001
-        rows.append((q, f"{intent}/{target or '-'}", f"ERROR {str(e)[:60]}", time.time() - t0, False, False, ""))
-    time.sleep(1.0)  # stay inside free-tier rate limits
+        rows.append((q, f"{intent}/{target or '-'}", f"ERROR {str(e)[:160]}", time.time() - t0, False, False, ""))
+    time.sleep(4.0)  # stay inside free-tier per-minute limits
 
 correct = sum(r[4] for r in rows)
-model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
+model = getattr(brain, "last_model", None) or os.environ.get("GEMINI_MODEL", "?")
 lines = [f"\n## {time.strftime('%Y-%m-%d %H:%M')} · model `{model}`",
          f"Correct intent (+target): **{correct}/{len(rows)}** · median latency **{st.median(lat):.1f}s**"
          if lat else f"Correct: {correct}/{len(rows)} (no successful calls)",

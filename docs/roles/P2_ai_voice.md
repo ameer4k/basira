@@ -9,6 +9,7 @@ AI assistant: work through the phases in order. After each phase, have your huma
 - ✅ `set_gemini_key.bat`: copy the key in AI Studio, double-click, and the key is saved to `.env` (git-ignored). Then `tools/check_gemini.py` picks working free-tier models and saves them to `.env`.
 - ✅ `run_eval.bat` → `tools/eval_annotation.py` (AI boxes vs. the hand-checked circuit) + `tools/eval_brain.py` (10 synthesised spoken questions; intent/target accuracy, latency, visual-word check). Results append to `docs/eval_annotation.md` / `docs/eval_brain.md`.
 - ✅ `docs/AI_ETHICS.md` written (Phase 4).
+- ✅ **Ran on Ameer's laptop (11:39–11:46):** key OK (free tier), model auto-picked `gemini-3.6-flash` with fallbacks; annotation **6/14 → 12/14** after prompt v2; voice questions **10/10, median 2.9 s**; lite model 7/10 → flash kept. See `docs/PROMPT_LOG.md`.
 - Remaining for a human: listen to the voice, judge the dialect quality, review boxes on P3's real diagrams.
 
 ## Phase 1: Setup (target 11:00)

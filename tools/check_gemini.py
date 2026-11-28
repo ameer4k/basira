@@ -3,7 +3,6 @@
 Picks the newest available text model ("flash", then "flash-lite") for live questions and the
 newest "pro" model (else the same flash) for once-per-diagram labelling. Usage: python tools/check_gemini.py
 """
-import os
 import pathlib
 import re
 import sys
@@ -12,7 +11,7 @@ import time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from common import gemini_client, set_env_value  # noqa: E402
 
-client = gemini_client()
+client = gemini_client(timeout_s=30, attempts=1)
 SKIP = ("image", "tts", "audio", "live", "embed", "omni", "vision", "thinking")
 
 
@@ -30,6 +29,7 @@ usable = [n for n in names if n.startswith("gemini") and not any(s in n for s in
 flash = sorted([n for n in usable if "flash" in n and "lite" not in n], key=version, reverse=True)
 lite = sorted([n for n in usable if "flash-lite" in n], key=version, reverse=True)
 pro = sorted([n for n in usable if "pro" in n], key=version, reverse=True)
+sys.stdout.reconfigure(line_buffering=True)
 print(f"Key OK. {len(names)} models visible. Candidates -> flash: {flash[:4]} lite: {lite[:2]} pro: {pro[:2]}")
 
 
@@ -37,6 +37,9 @@ def try_model(m):
     t0 = time.time()
     r = client.models.generate_content(model=m, contents="Reply with one Arabic word meaning hello.")
     return time.time() - t0, (r.text or "").strip()[:40]
+
+
+GONE = set()
 
 
 def pick(cands, env_key):
@@ -51,14 +54,20 @@ def pick(cands, env_key):
             set_env_value(env_key, m)
             return m
         except Exception as e:  # noqa: BLE001
+            if "404" in str(e):
+                GONE.add(m)
             print(f"  [FAIL] {m:28s} {str(e)[:110]}")
     return None
 
 
 print("\nFast model (voice questions):")
-fast = pick([os.environ.get("GEMINI_MODEL")] + flash + lite, "GEMINI_MODEL")
+fast = pick(flash + lite, "GEMINI_MODEL")
 print("\nAnnotation model (once per diagram, accuracy matters):")
 ann = pick(pro[:3] + [fast], "GEMINI_ANNOTATE_MODEL")
+# fallbacks: fast lite models first (separate free-tier quota, low latency), then other flash models
+fallbacks = [m for m in lite[:2] + flash[:4] if m not in GONE and m != fast]
+set_env_value("GEMINI_FALLBACKS", ",".join(fallbacks))
+print(f"Fallbacks: {fallbacks}")
 print(f"\nSaved to .env -> GEMINI_MODEL={fast}  GEMINI_ANNOTATE_MODEL={ann}")
 print("GEMINI CHECK PASSED" if fast else "GEMINI CHECK FAILED")
 sys.exit(0 if fast else 1)

@@ -15,3 +15,9 @@ logs/*.jsonl
 sheets/*_ai.*
 *_run.txt
 \!gui_test.bat
+logs/*.md
+logs/*.jpg
+logs/*.txt
+validate_log.txt
+gemini_check_log.txt
+glasses_check_log.txt

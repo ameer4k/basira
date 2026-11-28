@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 
 import make_sheet
-from common import box_center
+from common import box_center, sheet_paths
 from tracker import PageTracker
 
 img = np.full((600, 900, 3), 255, np.uint8)
@@ -38,4 +38,6 @@ pt2 = PageTracker(meta)
 pt2.update(cv2.warpPerspective(occ, M, (1280, 720), borderValue=(90, 90, 90)))
 print("with one marker hidden -> markers:", pt2.n_markers, "pose:", pt2.H is not None)
 assert max(errs) < 8
+for _p in sheet_paths("_selftest").values():  # clean up temporary files
+    _p.unlink(missing_ok=True)
 print("SELFTEST PASSED")

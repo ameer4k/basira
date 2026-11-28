@@ -6,7 +6,7 @@ echo === TESTS === > push_log.txt
 .\.venv\Scripts\python.exe tools\smoke_test.py >> push_log.txt 2>&1
 echo === GIT === >> push_log.txt
 git add -A >> push_log.txt 2>&1
-git -c user.name="Ameer Khalili" -c user.email="ameer4k@users.noreply.github.com" commit -m "P3: graph sample with line geometry, pitch notes, validation kit, evidence" >> push_log.txt 2>&1
+git -c user.name="Ameer Khalili" -c user.email="ameer4k@users.noreply.github.com" commit -m "GUI control panel (Basira.bat): setup, diagrams, run, evidence; review draws line elements" >> push_log.txt 2>&1
 git push >> push_log.txt 2>&1
 git log --oneline -3 >> push_log.txt 2>&1
 git status --short >> push_log.txt 2>&1

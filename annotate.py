@@ -8,6 +8,7 @@ import argparse
 import json
 
 import cv2
+import numpy as np
 
 from common import generate, gemini_client, parse_json, sheet_paths
 
@@ -97,7 +98,11 @@ def review(name):
         ymin, xmin, ymax, xmax = el["box_2d"]
         p1 = (int(xmin / 1000 * w), int(ymin / 1000 * h))
         p2 = (int(xmax / 1000 * w), int(ymax / 1000 * h))
-        cv2.rectangle(img, p1, p2, (0, 0, 255), 3)
+        if el.get("line"):
+            pts = np.int32([[x / 1000 * w, y / 1000 * h] for x, y in el["line"]])
+            cv2.polylines(img, [pts], False, (0, 0, 255), 5)
+        else:
+            cv2.rectangle(img, p1, p2, (0, 0, 255), 3)
         cv2.putText(img, f"{i + 1}:{el.get('label_en', el['id'])}", (p1[0] + 4, p1[1] + 28),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 200), 2)
     cv2.imwrite(str(p["review"]), img)

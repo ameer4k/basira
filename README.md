@@ -1,5 +1,7 @@
 # Basira (بصيرة): AI that lets blind students explore science diagrams by touch
 
+> **Easiest: double-click `Basira.bat` (Windows) or run `python gui.py`**: one window for setup, diagrams (AI labelling, review, print), running Basira, and evidence.
+>
 > **Team: start with [AGENTS.md](AGENTS.md), then your role brief in `docs/roles/`.** Judging criteria: [docs/JUDGING.md](docs/JUDGING.md).
 
 The student puts a finger on a printed diagram. The camera (Ray-Ban Meta glasses, phone or webcam) sees the page and the finger. Basira names what's under the finger, explains it, and can guide the finger to any part ("وين البطارية؟") with voice and parking-sensor beeps.
@@ -66,6 +68,7 @@ If glasses video is too blurry for the markers: move the head closer (~35 cm) or
 ## 5. Files
 | file | owner | what |
 |---|---|---|
+| `gui.py` / `Basira.bat` | all | control panel for the whole workflow (no command line) |
 | `make_sheet.py` | P3 | diagram → printable sheet with ArUco markers |
 | `annotate.py` | P2 / P3 | Gemini finds elements + boxes; review image |
 | `tracker.py` | P1 | camera, page homography, fingertip, explore/guide state machine, overlay |

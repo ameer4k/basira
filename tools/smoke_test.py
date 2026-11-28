@@ -67,6 +67,12 @@ def _():
     return f"{f.shape[1]}x{f.shape[0]}"
 
 
+@check("GUI toolkit (tkinter)")
+def _():
+    import tkinter
+    return f"Tk {tkinter.TkVersion}"
+
+
 @check("sample sheet present")
 def _():
     if not (ROOT / "sheets" / "sample_circuit.elements.json").exists():

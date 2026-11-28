@@ -14,3 +14,4 @@ push_update.bat
 logs/*.jsonl
 sheets/*_ai.*
 *_run.txt
+\!gui_test.bat

@@ -9,7 +9,9 @@ import json
 
 import cv2
 
-from common import GEMINI_ANNOTATE_MODEL, gemini_client, parse_json, sheet_paths
+import os
+
+from common import gemini_client, parse_json, sheet_paths
 
 PROMPT = """You annotate an educational diagram from the Palestinian school curriculum for a BLIND student
 who will explore the PRINTED diagram with one finger while an AI voice guides them.
@@ -49,7 +51,7 @@ def annotate(name):
     img_bytes = p["diagram"].read_bytes()
     client = gemini_client()
     resp = client.models.generate_content(
-        model=GEMINI_ANNOTATE_MODEL,
+        model=os.environ.get("GEMINI_ANNOTATE_MODEL") or os.environ.get("GEMINI_MODEL", "gemini-3.5-flash"),
         contents=[types.Part.from_bytes(data=img_bytes, mime_type="image/png"), PROMPT],
         config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.2),
     )

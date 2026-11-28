@@ -5,6 +5,12 @@
 
 AI assistant: work through the phases in order. After each phase, have your human run the checks and paste the output back to you.
 
+## Status (done by Claude for Majd, 11:15)
+- ✅ `set_gemini_key.bat`: copy the key in AI Studio, double-click, and the key is saved to `.env` (git-ignored). Then `tools/check_gemini.py` picks working free-tier models and saves them to `.env`.
+- ✅ `run_eval.bat` → `tools/eval_annotation.py` (AI boxes vs. the hand-checked circuit) + `tools/eval_brain.py` (10 synthesised spoken questions; intent/target accuracy, latency, visual-word check). Results append to `docs/eval_annotation.md` / `docs/eval_brain.md`.
+- ✅ `docs/AI_ETHICS.md` written (Phase 4).
+- Remaining for a human: listen to the voice, judge the dialect quality, review boxes on P3's real diagrams.
+
 ## Phase 1: Setup (target 11:00)
 1. `pip install -r requirements.txt`, then `python selftest.py` → SELFTEST PASSED.
 2. Get a Gemini key from https://aistudio.google.com/apikey and set `GEMINI_API_KEY`. Share it with P1 and P3 privately, **never in git**.

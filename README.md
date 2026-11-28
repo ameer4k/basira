@@ -77,4 +77,7 @@ If glasses video is too blurry for the markers: move the head closer (~35 cm) or
 | `tools/pick_region.py` | P1 | choose the WhatsApp video area for glasses mode |
 | `tools/report.py` | P1/P3 | test evidence: time-to-find, success rate, voice latency |
 | `tools/smoke_test.py` | all | on-laptop check: hand model, TTS, camera, simulated session |
+| `tools/check_gemini.py` | P2 | verify the key, pick working free-tier models → `.env` (Windows: `set_gemini_key.bat`) |
+| `tools/eval_annotation.py` | P2 | annotation accuracy vs. hand-checked diagram → `docs/eval_annotation.md` |
+| `tools/eval_brain.py` | P2 | 10 spoken test questions: intent accuracy + latency → `docs/eval_brain.md` (Windows: `run_eval.bat`) |
 | `tools/screen_check.py` | P1 | glasses mode: can Basira read the page from the screen (`--live` previews the call area) |

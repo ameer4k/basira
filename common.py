@@ -14,6 +14,14 @@ for _s in (sys.stdout, sys.stderr):
         pass
 
 ROOT = pathlib.Path(__file__).resolve().parent
+
+# Local secrets/settings: .env in the repo root (git-ignored), e.g. GEMINI_API_KEY=... / GEMINI_MODEL=...
+_env = ROOT / ".env"
+if _env.exists():
+    for _line in _env.read_text(encoding="utf-8-sig").splitlines():
+        if "=" in _line and not _line.lstrip().startswith("#"):
+            _k, _v = _line.split("=", 1)
+            os.environ.setdefault(_k.strip(), _v.strip())
 SHEETS = ROOT / "sheets"
 CACHE = ROOT / "cache"
 MODELS = ROOT / "models"
@@ -23,7 +31,7 @@ for _d in (SHEETS, CACHE, MODELS):
 ARUCO_DICT = cv2.aruco.DICT_4X4_50
 MARKER_IDS = (0, 1, 2, 3)  # top-left, top-right, bottom-right, bottom-left
 
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash")
 GEMINI_ANNOTATE_MODEL = os.environ.get("GEMINI_ANNOTATE_MODEL", GEMINI_MODEL)
 
 
@@ -83,6 +91,14 @@ def box_contains(box, x, y, margin=0):
 def box_center(box):
     ymin, xmin, ymax, xmax = box
     return ((xmin + xmax) / 2.0, (ymin + ymax) / 2.0)
+
+
+def set_env_value(key, value):
+    """Write/replace KEY=value in .env (keeps other lines)."""
+    lines = _env.read_text(encoding="utf-8-sig").splitlines() if _env.exists() else []
+    lines = [ln for ln in lines if not ln.startswith(key + "=")] + [f"{key}={value}"]
+    _env.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    os.environ[key] = value
 
 
 def gemini_client():

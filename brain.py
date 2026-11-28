@@ -9,7 +9,9 @@ import wave
 
 import numpy as np
 
-from common import GEMINI_MODEL, gemini_client, parse_json
+import os
+
+from common import gemini_client, parse_json
 
 MIC_SR = 16000
 
@@ -77,7 +79,7 @@ class Brain:
         return buf.getvalue()
 
     # ---------- reasoning ----------
-    def ask(self, wav_bytes, current_id=None):
+    def ask(self, wav_bytes, current_id=None, mime="audio/wav"):
         from google.genai import types
 
         if self._client is None:
@@ -88,14 +90,15 @@ class Brain:
             if el:
                 cur = f'{el["id"]} ({el["label_ar"]})'
         prompt = SYSTEM.format(diagram=json.dumps(self.elements, ensure_ascii=False), current=cur)
-        contents = [types.Part.from_bytes(data=wav_bytes, mime_type="audio/wav"), prompt]
+        contents = [types.Part.from_bytes(data=wav_bytes, mime_type=mime), prompt]
         cfg = dict(response_mime_type="application/json", temperature=0.3)
         try:  # turn thinking off for speed where the model supports it
             config = types.GenerateContentConfig(**cfg, thinking_config=types.ThinkingConfig(thinking_budget=0))
-            resp = self._client.models.generate_content(model=GEMINI_MODEL, contents=contents, config=config)
+            resp = self._client.models.generate_content(model=os.environ.get("GEMINI_MODEL", "gemini-3.5-flash"), contents=contents, config=config)
         except Exception:  # noqa: BLE001
             resp = self._client.models.generate_content(
-                model=GEMINI_MODEL, contents=contents, config=types.GenerateContentConfig(**cfg))
+                model=os.environ.get("GEMINI_MODEL", "gemini-3.5-flash"), contents=contents,
+                config=types.GenerateContentConfig(**cfg))
         out = parse_json(resp.text)
         ids = {e["id"] for e in self.elements["elements"]}
         if out.get("target_id") not in ids:

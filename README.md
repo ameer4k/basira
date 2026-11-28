@@ -50,9 +50,11 @@ Tuning: `--announce-delay 0.25` (s before a name is spoken), `--dwell 2.5` (s be
 Keep the page flat and well lit. At least 1 of the 4 corner markers must be visible (4 is best). Only one hand should be on the page.
 
 ## 4. Glasses mode (WhatsApp bridge, no Meta SDK needed)
-1. Laptop: install WhatsApp Desktop, logged into account **B**. The glasses are paired to a phone with account **A**.
+**Windows shortcut:** `glasses_check.bat` (lists audio devices + verifies Basira can read the page from the screen) → `glasses_mode.bat [sheet]` (asks once for the call-video area, then runs). Put the audio device name in `cache\audio_device.txt` to route Basira's voice into the call.
+
+1. Laptop: WhatsApp Desktop (or WhatsApp Web in Chrome) logged into a **different** account **B** (e.g. a teammate's number). The glasses are paired to a phone with account **A**.
 2. Audio back into the call:
-   - Windows: install VB-Cable. In WhatsApp Desktop, set the **microphone** to `CABLE Output`. Run with `--audio-device "CABLE Input (VB-Audio Virtual Cable)"`.
+   - Windows: install VB-Cable. In WhatsApp Desktop, set the **microphone** to `CABLE Output`. Run with `--audio-device "CABLE Input (VB-Audio Virtual Cable)"`. (Ameer's laptop already has **HitPaw Virtual Audio**: output `Line (HitPaw Virtual Audio)`. Try setting WhatsApp's mic to the HitPaw microphone first.)
    - Mac: install BlackHole 2ch. In WhatsApp, set the mic to `BlackHole 2ch`. Run with `--audio-device "BlackHole 2ch"`.
    - Exact names: `python audio.py --list`.
 3. From the glasses: "Hey Meta, video call B on WhatsApp", then switch the call to the glasses camera (on Ray-Ban Meta: double-press the capture button, or use the camera switch in the call).
@@ -75,3 +77,4 @@ If glasses video is too blurry for the markers: move the head closer (~35 cm) or
 | `tools/pick_region.py` | P1 | choose the WhatsApp video area for glasses mode |
 | `tools/report.py` | P1/P3 | test evidence: time-to-find, success rate, voice latency |
 | `tools/smoke_test.py` | all | on-laptop check: hand model, TTS, camera, simulated session |
+| `tools/screen_check.py` | P1 | glasses mode: can Basira read the page from the screen (`--live` previews the call area) |

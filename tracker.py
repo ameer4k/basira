@@ -64,7 +64,7 @@ class Source:
         self.fail_since = None
         if spec == "screen":
             import mss
-            self.sct = mss.mss()
+            self.sct = getattr(mss, "MSS", mss.mss)()
             saved = CACHE / "region.txt"
             if not region and saved.exists():
                 region = saved.read_text().strip()

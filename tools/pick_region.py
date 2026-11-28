@@ -13,7 +13,7 @@ import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from common import CACHE  # noqa: E402
 
-with mss.mss() as sct:
+with getattr(mss, "MSS", mss.mss)() as sct:
     mon = sct.monitors[1]
     shot = cv2.cvtColor(np.array(sct.grab(mon)), cv2.COLOR_BGRA2BGR)
 scale = min(1.0, 1400 / shot.shape[1])

@@ -38,6 +38,9 @@ Status legend: ✅ done in code (needs your physical check) · 🧑 you must do 
 👉 **As soon as it works: press `V`, record a 30-second clean run, press `V` again.** That's the backup video for the pitch (`recordings/`).
 
 ## Phase 4: Glasses via WhatsApp (timebox 60 minutes)
+- ✅ **Tested on Ameer's laptop 11:06:** screen capture reads the sheet (4/4 markers at 1920x1080), so `--source screen` works. Audio devices found: Realtek speakers, **HitPaw Virtual Audio** (virtual cable candidate), NVIDIA monitor; no VB-Cable yet.
+- ✅ `glasses_check.bat` re-runs those checks. `glasses_mode.bat` starts glasses mode (asks for the call area once; reads `cache\audio_device.txt`).
+- 🧑 Laptop WhatsApp must be a **different account** from the phone paired to the glasses (teammate's number, or WhatsApp Web in Chrome).
 - ✅ `tools/pick_region.py` saves the call-video area. After that, `--source screen` uses it automatically.
 - 🧑 Steps in README §4 (VB-Cable on Windows / BlackHole on Mac). From the glasses: "Hey Meta, video call … on WhatsApp", then switch to the glasses camera.
 - 🧑 `python tools/pick_region.py`, then `python tracker.py --sheet sample_circuit --source screen --audio-device "<cable>"`.

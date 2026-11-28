@@ -118,10 +118,12 @@ class Audio:
 
 if __name__ == "__main__":
     if "--list" in sys.argv:
-        import sounddevice as sd
-        for d in sd.query_devices():
-            if d["max_output_channels"] > 0:
-                print(d["name"])
+        # These are the exact names --audio-device / BASIRA_AUDIO_DEVICE expect (SDL output devices).
+        import pygame._sdl2.audio as sdl2_audio
+        pygame.mixer.init()
+        for name in sdl2_audio.get_audio_device_names(False):
+            print(name)
+        pygame.mixer.quit()
         sys.exit()
     a = Audio()
     a.say("أهلا، أنا بصيرة. حط إصبعك على الورقة وأنا بحكيلك شو تحته.")

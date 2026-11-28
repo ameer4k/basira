@@ -1,19 +1,91 @@
-# Pitch content (P3 fills this; Claude turns it into the official template deck later)
+# Pitch content (P3): ready to drop into the official template
 
-Official rubric weights: Relevance 30 · AI use 25 · Feasibility 20 · Ethics 15 · Pitch 10. 3 min pitch + 3 min Q&A.
+Official rubric: Relevance 30 · AI use 25 · Feasibility 20 · Ethics 15 · Pitch 10 · **3 min pitch + 3 min Q&A**.
+Numbers marked ✅ are measured (see `EVIDENCE.md`); ⏳ = fill after today's peer tests / interviews. **Never present a ⏳ value as fact.**
 
-## Cover
-- Project: Basira (بصيرة)
-- Tagline: Basira lets blind students explore science diagrams by touch: AI names, explains and guides their finger in Arabic.
-- Team / university / majors:
+## Slide 1: Cover (10 s)
+- **Basira (بصيرة)**: *"Basira lets blind students explore science diagrams by touch: AI names each part under their finger and guides them to any part, in Arabic."*
+- Team: Ameer Khalili (vision & hardware) · Majd (AI & voice) · Ibrahim Irshaid (⏳ confirm role), Birzeit University.
+- Track: **Inclusive learning (التعلّم الشامل)**.
 
-## Problem & gap
-## Validation
-## Solution (1 line + 3 features)
-## Demo (script + screenshots + backup video path)
-## Business model (UVP, users vs payers, channels, revenue, costs)
-## Impact & sustainability (numbers, roadmap: today / 3 months / 12 months, risks)
-## Team
-## Closing line
-## AI disclosure (from docs/AI_ETHICS.md)
-## Backups: competitors (Be My Eyes, Meta AI, Seeing AI, audio books, human reader), financials, the ask
+## Slide 2: Problem & gap (25 s)
+- **Title:** "A blind student can listen to the textbook, but nobody reads them the diagram."
+- **Who:** blind and low-vision school and university students in Palestine, including people who recently lost their sight and don't read Braille.
+- **Pain:** audio textbooks skip diagrams, graphs, circuits and maps, so science subjects slowly close to blind students. Today they depend on a sighted person being available.
+- **Gap:**
+  - Image-description apps describe the *whole picture* in a paragraph, which loses where things are.
+  - Tactile graphics displays cost thousands of dollars (Dot Pad X lists at about $5,900).
+  - Existing tools are English-first.
+- **Story opener:** "Imagine studying for the Tawjihi science exam without being able to see a single diagram."
+
+## Slide 3: Validation (20 s)
+- ⏳ N people we talked to (blind student / teacher / BZU disability support).
+- ⏳ Real quote from a blind student or teacher.
+- ✅ Our measurements: **AI found 12/14 parts of a circuit diagram (86%)**; **10/10 spoken dialect questions understood, median 2.9 s**.
+- ⏳ Peer tests (blindfolded): time to find a part, success rate (from `tools/report.py`).
+
+## Slide 4: Solution (30 s), "Basira: diagrams you can explore with your finger"
+1. **Touch:** put a finger anywhere on the printed diagram and Basira says what's there. Rest the finger and it explains it.
+2. **Ask:** "وين البطارية؟" and Basira guides the finger with spoken directions and beeps that speed up, then "وصلت!".
+3. **Any textbook page:** a teacher photographs a page, AI labels every part once, the teacher checks it, and every blind student can use it.
+- **What's different:**
+  - It's **spatial**: it tells you what is *under your finger*, not a paragraph about the picture.
+  - It's **guided**: it takes you *to* a part.
+  - It speaks **Arabic dialect**, works with **any printed page**, and runs on a **phone/webcam or smart glasses**.
+
+## Slide 5: Demo (30 s)
+- **Live:** blindfold a judge → explore the circuit → ask "وين المقاومة؟" → beeps → "وصلت!".
+- **Backup:** P1's recorded video (`recordings/`), plus screenshots of the review image and the live overlay.
+- **Live today:** page and finger tracking, naming, descriptions, guidance, voice questions, AI labelling, glasses via a WhatsApp call (if tested).
+- **Planned:** native Meta glasses app, a shared diagram library, offline voice.
+
+## Slide 6: Business model (25 s)
+- **UVP:** "For blind students who need to learn from diagrams, Basira is an AI study companion that turns any printed diagram into a guided, talking diagram. Unlike description apps or $5,900 tactile displays, it works with a phone and paper, in Arabic."
+- **Users:** blind and low-vision students. **Customers (who pay):**
+  - schools for the blind and university disability offices
+  - Ministry of Education inclusive-education programmes
+  - NGOs and donors (education and disability grants, the AUF network)
+- **Revenue:** free for students. Institutional licence per school per year, plus grant-funded pilots. The diagram library is a shared asset.
+- **Costs:** about one AI call per diagram (one-time) plus a few cents of voice questions per student per day. Phones and cameras students already own.
+- **Early adopters:** schools for the blind in the West Bank and Gaza, and BZU's student disability support office.
+
+## Slide 7: Impact & sustainability (20 s)
+- **Measure:** time to find a part, correct answers on diagram questions before vs. after, independence (no sighted helper needed).
+- **Roadmap:**
+  - **Today:** working prototype.
+  - **3 months:** pilot with one school for the blind plus BZU's disability office, and 50 curriculum diagrams labelled.
+  - **12 months:** the core grade 5–12 science diagrams library, Android app, glasses app.
+- **Risks and mitigations:**
+  - AI errors → teacher review.
+  - Connectivity → tracking works offline and diagrams are cached.
+  - Cost → phone-first, glasses optional.
+
+## Slide 8: Team (15 s)
+- Computer Engineering students at Birzeit, covering computer vision, AI/LLM and security/privacy, and full-stack development. ⏳ Add each person's one-line role.
+- **Missing skill:** a special-education teacher. We'll bring one in as an advisor during the pilot.
+
+## Slide 9: Thank you (5 s)
+- "With Basira, no blind student has to skip the diagram again. Thank you."
+- Repo / QR: github.com/ameer4k/basira
+
+## AI disclosure slide
+Use the table at the end of `docs/AI_ETHICS.md`.
+
+## Backup: competitor benchmark
+| | **Basira** | Image-description apps (Seeing AI, Be My Eyes AI, Meta AI) | Dot Pad X (tactile display) | Audio-tactile research systems (CamIO, TAURIS, Talking Tactile Tablet) | Today's alternative (a sighted helper) |
+|---|---|---|---|---|---|
+| Says what is **under the finger** | ✓ | ✗ (whole-picture description) | ✓ (by touch) | ✓ | ✓ |
+| **Guides** to a named part | ✓ | ✗ | ✗ | partly | ✓ |
+| Labels **any textbook diagram automatically** | ✓ (AI + teacher check) | ✓ (describes) | ✓ (AI tactile rendering) | ✗ (labels made by hand) | ✓ |
+| Arabic dialect voice | ✓ | limited | n/a | ✗ | ✓ |
+| Works with a phone + paper | ✓ | ✓ | ✗ ($5,900 device) | needs special paper / tablet | ✓ |
+| Available any time, no other person needed | ✓ | ✓ | ✓ | ✓ | ✗ |
+
+**Our edge:** we combine what research systems proved works (touch + audio labels) with AI auto-labelling, an Arabic voice and a phone-only setup. Honest weakness: on flat ink paper the student explores by audio and position; with a **raised-line (swell-paper) copy** they also feel the lines. Basira works with both.
+
+## Backup: likely questions and short answers
+- **"Isn't this like CamIO?"** Yes, same core insight: camera + finger + audio labels, validated by research. The difference is that CamIO needs someone to label every diagram by hand. Our AI does it in 25 s, and a teacher only checks it. We also add guidance-to-target and Arabic.
+- **"The paper is flat, so how does a blind student follow it?"** Audio guidance plus position. Schools for the blind can also print it on swell paper (raised lines), and Basira works on that too.
+- **"What if the AI is wrong?"** A teacher reviews it once, the tutor has an "I'm not sure, ask your teacher" rule, and we measured 86% part detection.
+- **"Cost?"** Free-tier AI today; at scale, about one call per diagram plus short questions. The hardware is phones and cameras students already have.
+- **"Privacy?"** Video never leaves the laptop. Only the diagram (once) and the spoken question go to the AI. No names are stored.

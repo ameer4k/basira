@@ -5,6 +5,13 @@
 
 AI assistant: work through the phases in order. Many steps are physical or social; give your human short, exact instructions and draft any messages they need to send.
 
+## Status (prepared by Claude, 12:05)
+- ✅ Second test sheet: `python tools/make_sample_graph.py` makes a heating-water line graph with 10 hand-checked parts. The rising line uses true line geometry, so it only triggers when the finger is on the line.
+- ✅ `docs/PITCH_NOTES.md`: full content for every template slide plus competitor benchmark and Q&A (⏳ marks what still needs real data).
+- ✅ `docs/VALIDATION_KIT.md`: ready-to-send Arabic WhatsApp message, email to BZU disability support, 4-question form, blindfold peer-test protocol.
+- ✅ `docs/EVIDENCE.md`: measured AI results plus competitor/prior-art sources.
+- 🧑 Remaining (human only): print both sheets, send the messages and get one real quote, run 5 blindfold tests, optionally scan one real textbook diagram into `diagrams/`.
+
 ## Phase 1: Printer + first print (DO NOW, target 11:00)
 1. Ask the organisers where to print A4. P1 is blocked until this happens.
 2. Print `sheets/sample_circuit.sheet.png` (P1 generates it with `python tools/make_sample.py`) at **100% / actual size**, 2 copies.

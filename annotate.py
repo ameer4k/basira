@@ -34,7 +34,8 @@ Return ONLY JSON with this exact shape:
       "label_en": "English name",
       "box_2d": [ymin, xmin, ymax, xmax],
       "description_ar": "1-2 short sentences in simple Palestinian Arabic: what it is and its role",
-      "neighbors": ["ids of elements directly connected to or next to it"]
+      "neighbors": ["ids of elements directly connected to or next to it"],
+      "line": [[x, y], [x, y], ...]   // ONLY for diagonal or curved lines/curves/arrows: 2-12 points along it, x,y in 0..1000; omit otherwise
     }
   ]
 }
@@ -76,6 +77,8 @@ def annotate(name):
     seen = set()
     for i, el in enumerate(data["elements"]):
         el["box_2d"] = clamp_box(el["box_2d"])
+        if el.get("line") and not (isinstance(el["line"], list) and len(el["line"]) >= 2):
+            el.pop("line")
         if not el.get("id") or el["id"] in seen:
             el["id"] = f"el_{i}"
         seen.add(el["id"])

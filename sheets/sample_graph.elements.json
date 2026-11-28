@@ -1,0 +1,172 @@
+{
+  "title_ar": "تسخين الماء: درجة الحرارة مع الزمن",
+  "summary_ar": "هاد رسم بياني لتسخين الماء. الخط الأفقي تحت هو الزمن بالدقايق من صفر لعشرة، والخط العمودي على الشمال هو درجة الحرارة من صفر لـ ١٢٠. الخط بيبلّش تحت على الشمال عند ٢٠ درجة، وبيطلع لفوق باتجاه اليمين لحد ١٠٠ درجة بعد خمس دقايق، وبعدين بيصير أفقي لأنه الماء بيغلي وحرارته بتضل ثابتة.",
+  "elements": [
+    {
+      "id": "x_axis",
+      "label_ar": "محور الزمن",
+      "label_en": "time axis",
+      "box_2d": [
+        795,
+        175,
+        841,
+        944
+      ],
+      "description_ar": "هاد المحور الأفقي، بيمثل الزمن بالدقايق، من صفر على الشمال لعشرة على اليمين.",
+      "neighbors": [
+        "origin",
+        "x_label"
+      ]
+    },
+    {
+      "id": "y_axis",
+      "label_ar": "محور درجة الحرارة",
+      "label_en": "temperature axis",
+      "box_2d": [
+        82,
+        122,
+        764,
+        153
+      ],
+      "description_ar": "هاد المحور العمودي، بيمثل درجة الحرارة، كل ما تطلع لفوق الحرارة بتزيد.",
+      "neighbors": [
+        "origin",
+        "y_label"
+      ]
+    },
+    {
+      "id": "origin",
+      "label_ar": "نقطة الأصل",
+      "label_en": "origin",
+      "box_2d": [
+        773,
+        106,
+        864,
+        169
+      ],
+      "description_ar": "هون بيلتقي المحورين، يعني الزمن صفر ودرجة الحرارة صفر.",
+      "neighbors": [
+        "x_axis",
+        "y_axis"
+      ]
+    },
+    {
+      "id": "start_point",
+      "label_ar": "نقطة البداية، ٢٠ درجة",
+      "label_en": "start point (0 min, 20 C)",
+      "box_2d": [
+        668,
+        112,
+        741,
+        162
+      ],
+      "description_ar": "بداية التجربة: الماء كانت حرارته ٢٠ درجة عند الدقيقة صفر.",
+      "neighbors": [
+        "heating_line"
+      ]
+    },
+    {
+      "id": "heating_line",
+      "label_ar": "خط التسخين",
+      "label_en": "heating line (rising)",
+      "box_2d": [
+        286,
+        162,
+        668,
+        497
+      ],
+      "line": [
+        [
+          138,
+          705
+        ],
+        [
+          522,
+          250
+        ]
+      ],
+      "description_ar": "هون الخط طالع لفوق، يعني الحرارة عم تزيد بانتظام، تقريبًا ١٦ درجة كل دقيقة.",
+      "neighbors": [
+        "start_point",
+        "boiling_point"
+      ]
+    },
+    {
+      "id": "boiling_point",
+      "label_ar": "نقطة الغليان، ١٠٠ درجة",
+      "label_en": "boiling point (5 min, 100 C)",
+      "box_2d": [
+        214,
+        497,
+        286,
+        547
+      ],
+      "description_ar": "بعد خمس دقايق وصل الماء لـ ١٠٠ درجة وبلّش يغلي.",
+      "neighbors": [
+        "heating_line",
+        "boiling_line"
+      ]
+    },
+    {
+      "id": "boiling_line",
+      "label_ar": "خط الغليان الثابت",
+      "label_en": "boiling line (flat)",
+      "box_2d": [
+        223,
+        547,
+        277,
+        912
+      ],
+      "description_ar": "هون الخط أفقي: الماء بيغلي والحرارة ثابتة على ١٠٠ درجة، والطاقة بتروح لتحويل الماء لبخار.",
+      "neighbors": [
+        "boiling_point"
+      ]
+    },
+    {
+      "id": "guide_100",
+      "label_ar": "خط ١٠٠ درجة",
+      "label_en": "100 C guide line",
+      "box_2d": [
+        232,
+        156,
+        268,
+        491
+      ],
+      "description_ar": "خط منقط بيوصل من محور الحرارة لنقطة الغليان، عشان نعرف إنها ١٠٠ درجة.",
+      "neighbors": [
+        "y_axis",
+        "boiling_point"
+      ]
+    },
+    {
+      "id": "x_label",
+      "label_ar": "الزمن بالدقائق",
+      "label_en": "time label",
+      "box_2d": [
+        882,
+        862,
+        932,
+        981
+      ],
+      "description_ar": "مكتوب هون: الزمن بالدقايق.",
+      "neighbors": [
+        "x_axis"
+      ]
+    },
+    {
+      "id": "y_label",
+      "label_ar": "درجة الحرارة بالسيلسيوس",
+      "label_en": "temperature label",
+      "box_2d": [
+        23,
+        81,
+        73,
+        169
+      ],
+      "description_ar": "مكتوب هون: درجة الحرارة بالسيلسيوس.",
+      "neighbors": [
+        "y_axis"
+      ]
+    }
+  ]
+}

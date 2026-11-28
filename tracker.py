@@ -50,6 +50,22 @@ def direction_words(vx, vy):
     return h if ax > ay else v
 
 
+LINE_TOL = 30  # 0..1000 units (~1 cm on A4): how close the finger must be to a line element
+
+
+def polyline_distance(points, x, y):
+    """(distance from (x,y) to the polyline, polyline length), all in 0..1000 units."""
+    best, length = float("inf"), 0.0
+    for (x1, y1), (x2, y2) in zip(points, points[1:]):
+        dx, dy = x2 - x1, y2 - y1
+        seg = (dx * dx + dy * dy) ** 0.5
+        length += seg
+        t = 0.0 if seg == 0 else max(0.0, min(1.0, ((x - x1) * dx + (y - y1) * dy) / (seg * seg)))
+        px, py = x1 + t * dx, y1 + t * dy
+        best = min(best, ((x - px) ** 2 + (y - py) ** 2) ** 0.5)
+    return best, length
+
+
 def to_label(label):
     """'لـ' + label, handling the definite article (البطارية -> للبطارية)."""
     return "لل" + label[2:] if label.startswith("ال") else "لـ" + label
@@ -254,10 +270,29 @@ class Basira:
         return next((e for e in self.els if e["id"] == eid), None)
 
     def hit(self, x, y):
-        hits = [e for e in self.els if box_contains(e["box_2d"], x, y, margin=12)]
-        if not hits:
-            return None
-        return min(hits, key=lambda e: (e["box_2d"][2] - e["box_2d"][0]) * (e["box_2d"][3] - e["box_2d"][1]))["id"]
+        """Element under the finger. Elements may have an optional "line": [[x,y],...] polyline (0..1000);
+        those only count when the finger is within LINE_TOL of the line, not anywhere in their bounding box."""
+        best, best_area = None, None
+        for e in self.els:
+            if e.get("line"):
+                d, length = polyline_distance(e["line"], x, y)
+                if d > LINE_TOL:
+                    continue
+                area = length * 2 * LINE_TOL
+            else:
+                if not box_contains(e["box_2d"], x, y, margin=12):
+                    continue
+                area = (e["box_2d"][2] - e["box_2d"][0]) * (e["box_2d"][3] - e["box_2d"][1])
+            if best_area is None or area < best_area:
+                best, best_area = e["id"], area
+        return best
+
+    def on_target(self, t, pos, eid):
+        if eid == self.target:
+            return True
+        if t.get("line"):
+            return polyline_distance(t["line"], *pos)[0] <= LINE_TOL
+        return box_contains(t["box_2d"], *pos)
 
     # ----- behaviours
     def explore(self, eid, now):
@@ -284,7 +319,7 @@ class Basira:
                 self.audio.say(PHRASES["no_finger"])
                 self.last_nofinger = now
             return
-        if eid == self.target or box_contains(t["box_2d"], *pos):
+        if self.on_target(t, pos, eid):
             self.audio.stop()
             self.audio.success()
             self.audio.say(f'{PHRASES["arrived"]} {t["label_ar"]}. {t.get("description_ar", "")}')
@@ -362,10 +397,10 @@ class Basira:
         if self.page.H is not None:
             for e in self.els:
                 ymin, xmin, ymax, xmax = e["box_2d"]
-                pts = np.int32([self.page.diagram_to_frame(p) for p in
-                                [(xmin, ymin), (xmax, ymin), (xmax, ymax), (xmin, ymax)]])
+                corners = e["line"] if e.get("line") else [(xmin, ymin), (xmax, ymin), (xmax, ymax), (xmin, ymax)]
+                pts = np.int32([self.page.diagram_to_frame(p) for p in corners])
                 col = (0, 200, 0) if e["id"] == eid else (0, 165, 255) if e["id"] == self.target else (200, 120, 0)
-                cv2.polylines(frame, [pts], True, col, 3 if col != (200, 120, 0) else 1)
+                cv2.polylines(frame, [pts], not e.get("line"), col, 3 if col != (200, 120, 0) else 1)
             if self.target and pos is not None and tip is not None:
                 c = self.page.diagram_to_frame(box_center(self.el(self.target)["box_2d"]))
                 cv2.arrowedLine(frame, (int(tip[0]), int(tip[1])), c, (0, 165, 255), 3, tipLength=0.08)

@@ -73,6 +73,7 @@ If glasses video is too blurry for the markers: move the head closer (~35 cm) or
 | `brain.py` | P2 | push-to-talk → one Gemini call → transcript + intent + spoken answer |
 | `selftest.py` | all | offline geometry test |
 | `tools/make_sample.py` | P1 | sample circuit sheet with hand-checked elements (no API key) |
+| `tools/make_sample_graph.py` | P3 | second sample: line graph (heating water) with line-geometry elements |
 | `tools/camera_check.py` | P1 | camera / marker size / fingertip diagnostics |
 | `tools/pick_region.py` | P1 | choose the WhatsApp video area for glasses mode |
 | `tools/report.py` | P1/P3 | test evidence: time-to-find, success rate, voice latency |

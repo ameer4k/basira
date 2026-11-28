@@ -6,6 +6,8 @@
 
 The student puts a finger on a printed diagram. The camera (Ray-Ban Meta glasses, phone or webcam) sees the page and the finger. Basira names what's under the finger, explains it, and can guide the finger to any part ("وين البطارية؟") with voice and parking-sensor beeps.
 
+Then the student **learns** from it (learn.py, all offline): **T** a quiz answered by touch ("وين القطب السالب؟"), **N** what a part is connected to, **R** a guided tour (circuits: along the current), **G** graph sound (the pitch follows the curve).
+
 ## 1. Setup (each laptop, ~10 min)
 **Windows shortcut:** double-click `run_setup.bat` (does all of the steps below), then `run_smoke.bat` (checks hand model, Arabic voice, camera and a simulated session; must print ALL PASSED).
 
@@ -47,9 +49,25 @@ python tracker.py --sheet circuit --source http://PHONE_IP:8080/video   # Androi
 python tracker.py --sheet circuit --source screen [--region x,y,w,h]    # WhatsApp call from the glasses
 ```
 Keys: `SPACE` start/stop voice question · `E` explain whole diagram · `D` describe element under finger · `1-9` guide to element N (backup if voice fails) · `S` stop · `M` mute beeps · `V` record demo video · `P` screenshot · `Q` quit.
+Learning keys: `T` quiz (start/stop) · `N` what is the part under the finger connected to · `R` guided tour · `G` graph sound on/off. Voice works too: "اختبرني", "شو موصول بالمقاومة؟".
 Tuning: `--announce-delay 0.25` (s before a name is spoken), `--dwell 2.5` (s before the description). Sessions are logged to `logs/`; run `python tools/report.py` for test evidence.
 
 Keep the page flat and well lit. At least 1 of the 4 corner markers must be visible (4 is best). Only one hand should be on the page.
+
+## 3b. Phone as the camera (DroidCam), before the glasses arrive
+**Windows shortcut:** `phone_mode.bat [sheet]`: asks once for the phone's IP, optional camera check, then runs Basira.
+1. Install **DroidCam** on the phone and open it. Note the **WiFi IP** it shows (port 4747).
+2. Phone and laptop on the **same Wi-Fi**, or connect the laptop to the phone's hotspot (most reliable at events).
+3. `python tools/camera_check.py --source droid:192.168.1.23` → want 4 markers, `min_px ≥ 35`. Hold the phone ~30–40 cm above the page (a glass/stand helps).
+4. `python tracker.py --sheet sample_circuit --source droid:192.168.1.23`
+- In the GUI: Camera → `droid:<IP>  phone over Wi-Fi`, edit the IP. A bare IP also works; `ipcam:<IP>` = Android "IP Webcam" app (port 8080).
+- Network streams are read on a background thread and only the **newest** frame is processed, so the finger doesn't lag.
+- USB / DroidCam PC client: it appears as a normal webcam → `--source 1` (or 2).
+- Close any browser tab showing the DroidCam stream: the app serves one viewer at a time.
+
+## 3c. Before the demo: Wi-Fi-off check
+`python tools/offline_check.py --fill` (while online) caches every sentence Basira can say for every diagram; then `python tools/offline_check.py` must print **READY FOR WI-FI OFF**. Only voice questions need internet; keys cover everything else.
+`python tools/learn_test.py` → **LEARN TEST PASSED** (quiz, connections, tour, graph sound in the real tracker loop, no camera needed).
 
 ## 4. Glasses mode (WhatsApp bridge, no Meta SDK needed)
 **Windows shortcut:** `glasses_check.bat` (lists audio devices + verifies Basira can read the page from the screen) → `glasses_mode.bat [sheet]` (asks once for the call-video area, then runs). Put the audio device name in `cache\audio_device.txt` to route Basira's voice into the call.
@@ -72,6 +90,11 @@ If glasses video is too blurry for the markers: move the head closer (~35 cm) or
 | `make_sheet.py` | P3 | diagram → printable sheet with ArUco markers |
 | `annotate.py` | P2 / P3 | Gemini finds elements + boxes; review image |
 | `tracker.py` | P1 | camera, page homography, fingertip, explore/guide state machine, overlay |
+| `learn.py` | P3 (Ibrahim) | learning modes: touch quiz, connections, guided tour, graph sound (offline, deterministic) |
+| `phone_mode.bat` | P3 | phone camera over Wi-Fi (DroidCam) |
+| `tools/learn_test.py` | P3 | learning modes tested in the real tracker loop (no camera) |
+| `tools/offline_check.py` | P3 | Wi-Fi-off readiness: speech cache + hand model (`--fill` to cache) |
+| `docs/TACTILE.md` | P3 | 15-minute raised-line copy of a sheet (hot glue / puffy paint) |
 | `audio.py` | P2 | cached Arabic TTS (edge-tts) + beeps, output device routing |
 | `brain.py` | P2 | push-to-talk → one Gemini call → transcript + intent + spoken answer |
 | `selftest.py` | all | offline geometry test |

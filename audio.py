@@ -25,6 +25,12 @@ TTS_DIR = CACHE / "tts"
 TTS_DIR.mkdir(exist_ok=True)
 
 
+def tts_path(text):
+    """Cache file for a sentence (same voice + rate -> same file). Used by tools/offline_check.py too."""
+    h = hashlib.md5(f"{VOICE}|{RATE}|{text}".encode()).hexdigest()
+    return TTS_DIR / f"{h}.mp3"
+
+
 class Audio:
     def __init__(self, device=None):
         device = device or os.environ.get("BASIRA_AUDIO_DEVICE") or None
@@ -43,8 +49,7 @@ class Audio:
 
     # ---------- TTS ----------
     def _path(self, text):
-        h = hashlib.md5(f"{VOICE}|{RATE}|{text}".encode()).hexdigest()
-        return TTS_DIR / f"{h}.mp3"
+        return tts_path(text)
 
     async def _gen(self, text, path):
         import edge_tts

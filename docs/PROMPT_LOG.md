@@ -16,6 +16,11 @@ Full result tables: [`eval_annotation.md`](eval_annotation.md) · [`eval_brain.m
 | 9 | 11:44 | brain v2 | — | (fixes 4 + 8) | **10/10 correct intent, median 2.9 s, 0 visual words** (`gemini-3.6-flash`) |
 | 10 | 11:46 | model choice | Is the faster "lite" model good enough for live questions? | Same 10 questions on `gemini-3.5-flash-lite` | **7/10, median 2.6 s**: 3 replies in the wrong JSON shape → **keep flash as primary**, lite only as fallback, and accept list-wrapped JSON |
 
+| 11 | 12:20 | learning design | Basira helped a student *access* a diagram, but the challenge is to *learn differently* | Touch quiz (retrieval practice with instant feedback), connections, guided tour, graph sound, all **deterministic** from the checked data, no AI | 13/13 automated checks in the real tracker loop (`tools/learn_test.py`) |
+| 12 | 12:20 | quiz UX | If Basira names every part during a quiz, the student can just sweep the page until they hear the answer | During a quiz only a soft tick marks "you are on a part"; the answer is judged after the finger rests 1 s; a wrong rest names that part ("لأ، هاد …") so it still teaches | covered by learn_test ("names not announced while answering") |
+| 13 | 12:20 | connections | AI neighbour lists miss wire joins, so "what is the battery connected to?" would answer "a wire" | Follow wires through to real parts, and treat touching boxes as joined in wired diagrams | Circuit: battery ↔ bulb, switch; bulb ↔ resistor (all correct) |
+| 14 | 12:20 | phone camera | Phone streams over Wi-Fi queue frames, so tracking lags seconds behind the finger | Read the stream on a background thread and process only the newest frame (`droid:<IP>`) | Simulated DroidCam stream: page found in 36/36 frames |
+
 ## Design decisions driven by user needs (design thinking)
 - **No visual language**: every reply is checked for «شوف / شايف». Result: 0 in all runs.
 - **Dialect**: Palestinian/Jordanian Arabic voice and wording. The test questions themselves are spoken in dialect by a different synthetic voice.

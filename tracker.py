@@ -10,6 +10,9 @@ Keys (in the video window):
   D      describe the element under the finger      1-9  guide to element N (backup if voice fails)
   S      stop guidance / silence                     M  mute beeps     Q  quit
   V      start / stop recording a demo video        P  save a screenshot (both -> recordings/)
+Learning modes (learn.py):
+  T      quiz: Basira asks, the student answers by touch    N  what is the part under the finger connected to?
+  R      guided tour through the diagram (circuits: along the current)    G  graph sound (pitch follows the curve)
 Every session is logged to logs/session-*.jsonl -> python tools/report.py for test evidence.
 """
 import argparse
@@ -24,6 +27,7 @@ import numpy as np
 
 from audio import Audio
 from brain import Brain
+from learn import Learning
 from common import (ARUCO_DICT, CACHE, MODELS, ROOT, box_center, box_contains, diagram_to_sheet, load_elements,
                     load_meta, marker_sheet_corners, open_camera, sheet_to_diagram)
 
@@ -69,6 +73,18 @@ def polyline_distance(points, x, y):
 def to_label(label):
     """'لـ' + label, handling the definite article (البطارية -> للبطارية)."""
     return "لل" + label[2:] if label.startswith("ال") else "لـ" + label
+
+
+def speech_texts(data):
+    """Every fixed sentence the explore/guide modes can say for this diagram (prefetched -> works with Wi-Fi off)."""
+    texts = list(PHRASES.values()) + [data.get("summary_ar", "")]
+    texts += [direction_words(x, y) for x in (1, -1) for y in (1, -1)]
+    texts += [direction_words(x, 0) for x in (1, -1)] + [direction_words(0, y) for y in (1, -1)]
+    for e in data["elements"]:
+        texts += [e["label_ar"], e.get("description_ar", ""),
+                  f'تمام، رح أوصلك {to_label(e["label_ar"])}. حرّك إصبعك مع الصوت',
+                  f'{PHRASES["arrived"]} {e["label_ar"]}. {e.get("description_ar", "")}']
+    return [t for t in dict.fromkeys(texts) if t]
 
 
 # ---------------------------------------------------------------- sources
@@ -240,13 +256,8 @@ class Basira:
         self.last_nofinger = 0.0
         self.page_lost_said = False
 
-        texts = list(PHRASES.values()) + [self.data.get("summary_ar", "")]
-        texts += [direction_words(x, y) for x in (1, -1) for y in (1, -1)]
-        for e in self.els:
-            texts += [e["label_ar"], e.get("description_ar", ""),
-                      f'تمام، رح أوصلك {to_label(e["label_ar"])}. حرّك إصبعك مع الصوت',
-                      f'{PHRASES["arrived"]} {e["label_ar"]}. {e.get("description_ar", "")}']
-        self.audio.prefetch([t for t in texts if t])
+        self.learn = Learning(self)  # quiz / connections / tour / graph sound (learn.py)
+        self.audio.prefetch(speech_texts(self.data) + self.learn.speech_texts())
         self.audio.say(PHRASES["welcome"])
 
     def log(self, ev, **kw):
@@ -361,6 +372,9 @@ class Basira:
         intent = r.get("intent")
         if intent == "stop":
             self.target = None
+            self.learn.stop()
+        if self.learn.handle_intent(r):  # "connections" / "quiz": answered from the checked diagram data
+            return
         if intent == "find" and r.get("target_id"):
             self.start_find(r["target_id"], announce=False, via="voice")
         self.audio.say(r.get("speech", ""), interrupt=True)
@@ -410,6 +424,7 @@ class Basira:
         status += f"  on:{self.el(eid)['label_en'] if eid else '-'}"
         if self.target:
             status += f"  TARGET:{self.el(self.target)['label_en']}"
+        status += self.learn.status()
         if self.recording:
             status += "  [MIC]"
         if self.writer is not None:
@@ -449,8 +464,11 @@ class Basira:
 
             if self.target:
                 self.guide(pos, eid, now)
+            elif self.learn.busy() and not self.recording:  # quiz: the student answers by touch, names are not announced
+                self.learn.update(pos, eid, now)
             elif not self.recording:
                 self.explore(eid, now)
+            self.learn.tick(pos, eid, now)  # tour progression + graph sound
 
             while not self.results.empty():
                 self.handle_result(self.results.get())
@@ -477,9 +495,12 @@ class Basira:
                 self.audio.say(self.el(self.cur).get("description_ar", ""), interrupt=True)
             elif k == ord("s"):
                 self.target = None
+                self.learn.stop()
                 self.audio.stop()
             elif k == ord("m"):
                 self.mute_beeps = not self.mute_beeps
+            elif self.learn.key(k):
+                pass
             elif ord("1") <= k <= ord("9") and k - ord("1") < len(self.els):
                 self.start_find(self.els[k - ord("1")]["id"])
         if self.writer is not None:

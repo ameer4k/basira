@@ -25,8 +25,8 @@ The student's finger is currently on: {current}.
 Listen to the student's spoken question (Arabic, probably Palestinian dialect) and return ONLY JSON:
 {{
   "transcript": "what the student said",
-  "intent": "find" (wants to locate an element) | "explain_all" (wants the whole diagram explained) | "answer" (any other question) | "stop" (cancel guidance),
-  "target_id": "element id when intent is find, else null",
+  "intent": "find" (wants to locate an element) | "explain_all" (wants the whole diagram explained) | "connections" (asks what a part is connected to / what is next to it, e.g. "شو موصول فيها؟" "وين بيروح هاد السلك؟") | "quiz" (wants to be tested, e.g. "اختبرني" "اسألني أسئلة") | "answer" (any other question) | "stop" (cancel guidance),
+  "target_id": "element id when intent is find, or when intent is connections and the student names a part; else null",
   "speech": "your spoken reply"
 }}
 Rules for "speech": Palestinian Arabic dialect, at most 2 short sentences (explain_all may use 4),

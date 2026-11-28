@@ -5,7 +5,7 @@ Numbers marked ✅ are measured (see `EVIDENCE.md`); ⏳ = fill after today's pe
 
 ## Slide 1: Cover (10 s)
 - **Basira (بصيرة)**: *"Basira lets blind students explore science diagrams by touch: AI names each part under their finger and guides them to any part, in Arabic."*
-- Team: Ameer Khalili (vision & hardware) · Majd (AI & voice) · Ibrahim Irshaid (⏳ confirm role), Birzeit University.
+- Team: Ameer Khalili (vision & hardware) · Majd (AI & voice) · Ibrahim Irshaid (learning design, validation & pitch), Birzeit University.
 - Track: **Inclusive learning (التعلّم الشامل)**.
 
 ## Slide 2: Problem & gap (25 s)
@@ -27,16 +27,18 @@ Numbers marked ✅ are measured (see `EVIDENCE.md`); ⏳ = fill after today's pe
 ## Slide 4: Solution (30 s), "Basira: diagrams you can explore with your finger"
 1. **Touch:** put a finger anywhere on the printed diagram and Basira says what's there. Rest the finger and it explains it.
 2. **Ask:** "وين البطارية؟" and Basira guides the finger with spoken directions and beeps that speed up, then "وصلت!".
-3. **Any textbook page:** a teacher photographs a page, AI labels every part once, the teacher checks it, and every blind student can use it.
+3. **Learn:** Basira **tests the student by touch** ("وين المفتاح؟" → the student finds it → "صح!"), says what each part is **connected to**, gives a **guided tour** along the circuit, and lets them **hear a graph** (the pitch follows the curve). All offline, from the teacher-checked data.
+4. **Any textbook page:** a teacher photographs a page, AI labels every part once, the teacher checks it, and every blind student can use it.
 - **What's different:**
   - It's **spatial**: it tells you what is *under your finger*, not a paragraph about the picture.
   - It's **guided**: it takes you *to* a part.
+  - It **teaches**, not only describes: the student practises recalling where things are and how they connect, with instant feedback.
   - It speaks **Arabic dialect**, works with **any printed page**, and runs on a **phone/webcam or smart glasses**.
 
 ## Slide 5: Demo (30 s)
-- **Live:** blindfold a judge → explore the circuit → ask "وين المقاومة؟" → beeps → "وصلت!".
+- **Live:** blindfold a judge → explore the (raised-line) circuit → ask "وين المقاومة؟" → beeps → "وصلت!" → press T: "وين المفتاح؟" → the judge finds it → "صح!".
 - **Backup:** P1's recorded video (`recordings/`), plus screenshots of the review image and the live overlay.
-- **Live today:** page and finger tracking, naming, descriptions, guidance, voice questions, AI labelling, glasses via a WhatsApp call (if tested).
+- **Live today:** page and finger tracking, naming, descriptions, guidance, voice questions, AI labelling, touch quiz, connections, guided tour, graph sound, phone camera over Wi-Fi, glasses via a WhatsApp call (if tested). Everything except voice questions also works with Wi-Fi off.
 - **Planned:** native Meta glasses app, a shared diagram library, offline voice.
 
 ## Slide 6: Business model (25 s)
@@ -50,7 +52,8 @@ Numbers marked ✅ are measured (see `EVIDENCE.md`); ⏳ = fill after today's pe
 - **Early adopters:** schools for the blind in the West Bank and Gaza, and BZU's student disability support office.
 
 ## Slide 7: Impact & sustainability (20 s)
-- **Measure:** time to find a part, correct answers on diagram questions before vs. after, independence (no sighted helper needed).
+- **Measure:** time to find a part, **quiz answers correct without help** (Basira logs them: `tools/report.py`), correct answers on diagram questions before vs. after, independence (no sighted helper needed).
+- ⏳ Today's peer-test quiz numbers from `tools/report.py` (blindfolded testers: explore 60 s, then one quiz round).
 - **Roadmap:**
   - **Today:** working prototype.
   - **3 months:** pilot with one school for the blind plus BZU's disability office, and 50 curriculum diagrams labelled.
@@ -85,7 +88,9 @@ Use the table at the end of `docs/AI_ETHICS.md`.
 
 ## Backup: likely questions and short answers
 - **"Isn't this like CamIO?"** Yes, same core insight: camera + finger + audio labels, validated by research. The difference is that CamIO needs someone to label every diagram by hand. Our AI does it in 25 s, and a teacher only checks it. We also add guidance-to-target and Arabic.
-- **"The paper is flat, so how does a blind student follow it?"** Audio guidance plus position. Schools for the blind can also print it on swell paper (raised lines), and Basira works on that too.
+- **"The paper is flat, so how does a blind student follow it?"** Audio guidance plus position, and here is a raised-line copy we made today with a glue gun (`docs/TACTILE.md`). Schools for the blind print swell paper; Basira works on both.
+- **"Is the quiz AI? Can it be wrong?"** No AI: the quiz, connections and tour come only from the teacher-checked diagram data, so they can't invent anything, they cost no AI calls, and they work offline.
+- **"Did you test with blind users?"** Be honest: not yet today. We tested with blindfolded peers (numbers above), and the first step of the pilot is testing with BZU's disability support office and a school for the blind.
 - **"What if the AI is wrong?"** A teacher reviews it once, the tutor has an "I'm not sure, ask your teacher" rule, and we measured 86% part detection.
 - **"Cost?"** Free-tier AI today; at scale, about one call per diagram plus short questions. The hardware is phones and cameras students already have.
 - **"Privacy?"** Video never leaves the laptop. Only the diagram (once) and the spoken question go to the AI. No names are stored.

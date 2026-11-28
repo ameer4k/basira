@@ -186,8 +186,12 @@ class App(tk.Tk):
             "cameras", ["tools/camera_check.py", "--list"])).grid(row=5, column=0, sticky="w", pady=6)
         ttk.Button(f, text="Hear Basira's voice", command=lambda: self.run(
             "voice", ["audio.py"])).grid(row=5, column=1, sticky="w", padx=8, pady=6)
+        ttk.Button(f, text="Learning-mode test (quiz · tour · graph sound)", command=lambda: self.run(
+            "learn_test", ["tools/learn_test.py"])).grid(row=6, column=0, sticky="w")
+        ttk.Button(f, text="Wi-Fi-off check (+ cache all speech while online)", command=lambda: self.run(
+            "offline_check", ["tools/offline_check.py", "--fill"])).grid(row=6, column=1, sticky="w", padx=8)
         ttk.Label(f, text="Everything prints to the log below. Green ✓ = ready.", foreground="#666").grid(
-            row=6, column=0, columnspan=3, sticky="w", pady=(18, 0))
+            row=7, column=0, columnspan=3, sticky="w", pady=(18, 0))
 
     def set_key(self):
         k = simpledialog.askstring("Gemini key", "Paste your Gemini API key (it stays in .env on this laptop):",
@@ -332,8 +336,11 @@ class App(tk.Tk):
         self.run_sheet = ttk.Combobox(g, state="readonly", width=30)
         self.run_sheet.grid(row=0, column=1, sticky="w", padx=8, pady=4)
         ttk.Label(g, text="Camera").grid(row=1, column=0, sticky="w")
-        self.cam = ttk.Combobox(g, width=30, values=[
-            "0  laptop webcam", "1  phone (Iriun / DroidCam)", "2  other camera", "screen  glasses (WhatsApp call)"])
+        ip_file = CACHE / "phone_ip.txt"
+        ip = ip_file.read_text().strip() if ip_file.exists() else "PHONE_IP"
+        self.cam = ttk.Combobox(g, width=44, values=[
+            "0  laptop webcam", f"droid:{ip}  phone over Wi-Fi (DroidCam app: edit the IP)",
+            "1  phone via DroidCam PC client / USB (or Iriun)", "2  other camera", "screen  glasses (WhatsApp call)"])
         self.cam.set("0  laptop webcam")
         self.cam.grid(row=1, column=1, sticky="w", padx=8, pady=4)
         ttk.Button(g, text="Pick call area (glasses)…", command=lambda: self.run(
@@ -360,7 +367,9 @@ class App(tk.Tk):
         ttk.Button(b, text="Camera check", command=self.camera_check).pack(side="left")
         keys = ("In the Basira video window:   SPACE ask a question (press again to send) · E explain the whole diagram "
                 "· D describe the part under the finger · 1-9 guide to part N · S stop · M mute beeps "
-                "· V record demo video · P screenshot · Q quit")
+                "· V record demo video · P screenshot · Q quit\n"
+                "Learning modes:   T quiz (Basira asks, the student answers by touch) · N what is this part connected to? "
+                "· R guided tour (circuits: along the current) · G graph sound (pitch follows the curve)")
         ttk.Label(f, text=keys, wraplength=900, foreground="#444").pack(anchor="w")
         ttk.Label(f, text="Tips: print at 100%, keep all 4 corner squares visible, good light, one finger on the page.",
                   foreground="#666").pack(anchor="w", pady=(8, 0))
@@ -379,6 +388,8 @@ class App(tk.Tk):
             messagebox.showinfo("Basira", "Make or choose a diagram first (tab 2).")
             return
         src = self.source()
+        if not self.phone_ok(src):
+            return
         if src == "screen" and not (CACHE / "region.txt").exists():
             messagebox.showinfo("Basira", "First press 'Pick call area (glasses)…' and drag over the call video.")
             return
@@ -388,8 +399,22 @@ class App(tk.Tk):
             args += ["--audio-device", self.dev.get()]
         self.run("basira", args, keep=True)
 
+    def phone_ok(self, src):
+        """droid:IP: make sure a real IP was typed, and remember it for next time."""
+        if not src.lower().startswith("droid:"):
+            return True
+        ip = src.split(":", 1)[1]
+        if not ip or "PHONE_IP" in ip:
+            messagebox.showinfo("Basira", "Open the DroidCam app on the phone and type its 'WiFi IP' in the Camera box,\n"
+                                "e.g.  droid:192.168.1.23   (phone and laptop on the same Wi-Fi or hotspot).")
+            return False
+        (CACHE / "phone_ip.txt").write_text(ip)
+        return True
+
     def camera_check(self):
         src = self.source()
+        if not self.phone_ok(src):
+            return
         if src == "screen":
             self.run("screen_check", ["tools/screen_check.py", "--live"], keep=True)
         else:

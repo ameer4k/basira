@@ -2,7 +2,10 @@
 import json
 import os
 import pathlib
+import re
 import sys
+import threading
+import time
 
 import cv2
 
@@ -36,13 +39,90 @@ DEFAULT_MODELS = ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.7-flash", "g
 _RETRYABLE = ("503", "429", "404", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "NOT_FOUND", "overloaded", "high demand")
 
 
+def camera_url(spec):
+    """Shorthands for phones used as Wi-Fi cameras:
+    droid:192.168.1.23 (or a bare IP) -> DroidCam app  http://IP:4747/video
+    ipcam:192.168.1.23                -> IP Webcam app http://IP:8080/video
+    Anything else (index, full URL) is returned unchanged."""
+    s = str(spec).strip()
+    low = s.lower()
+    for prefix, port in (("droidcam:", 4747), ("droid:", 4747), ("ipcam:", 8080)):
+        if low.startswith(prefix):
+            host = s[len(prefix):].strip().strip("/")
+            return f"http://{host if ':' in host else f'{host}:{port}'}/video"
+    if re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}(:\d+)?", s):
+        return f"http://{s if ':' in s else s + ':4747'}/video"
+    return s
+
+
+class LatestFrameCapture:
+    """Network camera (phone over Wi-Fi) read on a background thread so we always process the NEWEST frame.
+    Without this, MJPEG frames queue up and the finger tracking lags seconds behind the real hand."""
+
+    def __init__(self, url):
+        self.url = url
+        self.cap = cv2.VideoCapture(url)
+        if not self.cap.isOpened() and url.endswith(":4747/video"):  # older DroidCam versions
+            self.cap = cv2.VideoCapture(url.replace("/video", "/mjpegfeed?640x480"))
+        try:
+            self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        except Exception:  # noqa: BLE001
+            pass
+        self.frame, self.seq, self.read_seq = None, 0, 0
+        self.running = self.cap.isOpened()
+        self.lock = threading.Lock()
+        self.thread = None
+        if self.running:
+            self.thread = threading.Thread(target=self._loop, daemon=True)
+            self.thread.start()
+
+    def _loop(self):
+        while self.running:
+            ok, f = self.cap.read()
+            if ok:
+                with self.lock:
+                    self.frame, self.seq = f, self.seq + 1
+            else:
+                time.sleep(0.05)
+
+    def isOpened(self):  # noqa: N802  (cv2.VideoCapture API)
+        return self.running
+
+    def read(self):
+        t0 = time.time()
+        while time.time() - t0 < 1.0:  # wait for a frame we have not processed yet
+            with self.lock:
+                if self.seq != self.read_seq and self.frame is not None:
+                    self.read_seq = self.seq
+                    return True, self.frame.copy()
+            time.sleep(0.005)
+        return False, None
+
+    def set(self, prop, value):
+        return self.cap.set(prop, value)
+
+    def get(self, prop):
+        return self.cap.get(prop)
+
+    def release(self):
+        self.running = False
+        if self.thread is not None:
+            self.thread.join(timeout=3)  # never release the capture while the reader thread is inside read()
+        if self.thread is None or not self.thread.is_alive():
+            self.cap.release()
+
+
 def open_camera(spec):
-    """Camera index ('0') or stream URL. DirectShow on Windows opens webcams much faster."""
+    """Camera index ('0'), stream URL, or phone shorthand (droid:IP / ipcam:IP / bare IP).
+    DirectShow on Windows opens webcams much faster. Network streams always return the newest frame."""
     if str(spec).isdigit():
         if sys.platform == "win32":
             return cv2.VideoCapture(int(spec), cv2.CAP_DSHOW)
         return cv2.VideoCapture(int(spec))
-    return cv2.VideoCapture(spec)
+    url = camera_url(spec)
+    if url.startswith(("http://", "https://", "rtsp://")):
+        return LatestFrameCapture(url)
+    return cv2.VideoCapture(url)
 
 
 def sheet_paths(name):

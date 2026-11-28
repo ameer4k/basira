@@ -9,6 +9,7 @@
 | Arabic voice | **Yes**: neural text-to-speech (edge-tts) | Natural voice, cached after first use |
 | Tracking the page and the finger | **No AI service**: on-device computer vision (ArUco markers + MediaPipe hand model) | Must be instant, private and work offline |
 | Guidance logic (directions, beeps, "وصلت") | **No AI**: deterministic code | Predictable and testable; it never makes things up |
+| Learning modes: touch quiz, connections, guided tour, graph sound (`learn.py`) | **No AI**: built only from the teacher-checked diagram data | A quiz must never be wrong about the right answer; zero extra AI calls; works offline |
 
 ## Accuracy safeguards
 1. **Teacher in the loop:** AI-labelled diagrams are checked once by a teacher or volunteer (review image + editable JSON) before students use them. The checked version is shared with everyone.
@@ -31,7 +32,8 @@
 
 ## Digital sustainability
 - **One AI call per diagram**, cached and reused by every student (the shared library), instead of describing every camera frame.
-- Speech audio is cached and generated once per phrase.
+- Speech audio is cached and generated once per phrase. `tools/offline_check.py --fill` caches every sentence in advance, so everything except voice questions runs with Wi-Fi off.
+- The learning modes add **no AI calls at all**.
 - Hand tracking runs locally on the CPU, so no streaming video to the cloud.
 - A small, fast model is used for live questions, with "thinking" turned off. A larger model is used only for the once-per-diagram labelling.
 - Runs on hardware students already own (phones, laptops) and on the **free tier** of the AI API.

@@ -63,6 +63,9 @@ def elements():
                        "والخط العمودي على الشمال هو درجة الحرارة من صفر لـ ١٢٠. الخط بيبلّش تحت على الشمال "
                        "عند ٢٠ درجة، وبيطلع لفوق باتجاه اليمين لحد ١٠٠ درجة بعد خمس دقايق، وبعدين بيصير أفقي "
                        "لأنه الماء بيغلي وحرارته بتضل ثابتة."),
+        # the plotted data (time -> temperature) as a polyline in 0..1000 diagram coords: learn.py turns it into
+        # sound (pitch follows the curve height under the finger, key G)
+        "sonify": [[round(p[0] / W * 1000), round(p[1] / H * 1000)] for p in (s, b, e)],
         "elements": [
             {"id": "x_axis", "label_ar": "محور الزمن", "label_en": "time axis",
              "box_2d": box(X0 + 60, Y0 - 25, X1 + 60, Y0 + 25),

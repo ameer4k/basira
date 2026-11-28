@@ -22,6 +22,16 @@ DIAGRAM:
 
 The student's finger is currently on: {current}.
 
+You ALSO get an IMAGE: what is in front of the student RIGHT NOW (from their glasses or phone camera).
+The prepared diagram above may or may not be what they are asking about. Decide from the question AND the image:
+- If they ask about the prepared diagram or one of its parts, use the diagram data (intents find / explain_all /
+  connections / quiz as below).
+- If they hold up, point at or ask about ANYTHING ELSE in the image (another paper or drawing, a slide, a book page,
+  a chart, a screen, an object), use intent "answer" and answer from the IMAGE, accurately: say what it is and
+  explain or read what they ask, in up to 5 sentences. NEVER describe the prepared diagram when they are showing
+  something else. If text or details are too small or blurred, say so and tell them how to move.
+- If they don't say which one, answer about what is biggest and closest to the camera in the image.
+
 Listen to the student's spoken question (Arabic, probably Palestinian dialect) and return ONLY JSON:
 {{
   "transcript": "what the student said",
@@ -105,7 +115,7 @@ class Brain:
         return buf.getvalue()
 
     # ---------- reasoning ----------
-    def ask(self, wav_bytes, current_id=None, mime="audio/wav"):
+    def ask(self, wav_bytes, current_id=None, mime="audio/wav", frame=None):
         from google.genai import types
 
         if self._client is None:
@@ -117,6 +127,9 @@ class Brain:
                 cur = f'{el["id"]} ({el["label_ar"]})'
         prompt = SYSTEM.format(diagram=json.dumps(self.elements, ensure_ascii=False), current=cur)
         contents = [types.Part.from_bytes(data=wav_bytes, mime_type=mime), prompt]
+        if frame is not None:  # what is in front of the student now, so questions about other things work too
+            from look import encode_frame
+            contents.insert(0, types.Part.from_bytes(data=encode_frame(frame), mime_type="image/jpeg"))
         cfg = dict(response_mime_type="application/json", temperature=0.3)
         fast_cfg = types.GenerateContentConfig(**cfg, thinking_config=types.ThinkingConfig(thinking_budget=0))
         resp, model = generate(self._client, contents, fast_cfg, alt_config=types.GenerateContentConfig(**cfg))

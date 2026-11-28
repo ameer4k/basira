@@ -255,6 +255,8 @@ class Basira:
         self.dwell = args.dwell
         self.writer = None
         self.ai_calls = 0
+        self.pending = 0           # AI requests in flight: no new question until they are answered
+        self.palm_block = 0.0      # no palm question until this time (after an answer has been spoken)
         self.find_t0 = None
         self.find_via = None
         self.fps = 0.0
@@ -423,13 +425,15 @@ class Basira:
             return self.look("question", wav)
         self.audio.say(PHRASES["thinking"])
         cur = self.cur
+        frame = self.last_frame.copy() if self.last_frame is not None else None
+        self.pending += 1
 
         self.ai_calls += 1  # shown on screen: the only live AI use is a spoken question
 
         def work():
             try:
                 t0 = time.time()
-                r = self.brain.ask(wav, cur)
+                r = self.brain.ask(wav, cur, frame=frame)
                 r["_latency"] = round(time.time() - t0, 2)
                 self.results.put(r)
             except Exception as e:  # noqa: BLE001
@@ -445,6 +449,7 @@ class Basira:
         self.learn.stop()
         self.audio.say(SAY_LOOKING, interrupt=True)
         self.ai_calls += 1
+        self.pending += 1
         self.log("look_start", mode=mode, voice=bool(wav))
 
         def work():
@@ -481,8 +486,9 @@ class Basira:
         open_now = any(t.get("open") for t in tips)
         if open_now:
             self.palm_since = self.palm_since or now
+        idle = not self.pending and not self.audio.speaking() and now > self.palm_block
         if not self.recording:
-            if open_now and now - self.palm_since > 0.8:
+            if open_now and idle and now - self.palm_since > 1.0:
                 self.palm_rec = True
                 self.log("palm_ask")
                 self.toggle_record()
@@ -549,7 +555,7 @@ class Basira:
                     eid = self.hit(*pos)
                 else:
                     self.ema = None
-            elif tips and now - self.page.last_seen > 3 and not self.page_lost_said and self.page.last_seen:
+            elif tips and not self.recording and now - self.page.last_seen > 3 and not self.page_lost_said and self.page.last_seen:
                 self.audio.say(PHRASES["no_page"])
                 self.page_lost_said = True
 
@@ -563,8 +569,10 @@ class Basira:
                 self.explore(eid, now)
             self.learn.tick(pos, eid, now)  # tour progression + graph sound
 
-            while not self.results.empty():
+            while not self.recording and not self.results.empty():  # never talk while listening
+                self.pending = max(0, self.pending - 1)
                 self.handle_result(self.results.get())
+                self.palm_block = time.time() + 2.5
 
             self.draw(frame, corners, ids, tip, pos, eid)
             if self.writer is not None:
@@ -579,7 +587,7 @@ class Basira:
                 path = ROOT / "recordings" / time.strftime("shot-%H%M%S.png")
                 cv2.imwrite(str(path), frame)
                 print("Saved", path)
-            if k == ord(" "):
+            if k == ord(" ") and (self.recording or not self.pending):
                 self.toggle_record()
             elif k == ord("l"):
                 self.look("summary")

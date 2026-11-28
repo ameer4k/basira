@@ -79,8 +79,9 @@ def session(frame, keys, finger, max_s, looker_fn=None, ask_fn=None, extra=None)
             calls["look"].append((mode, wav, fr.shape))
             return looker_fn(mode) if looker_fn else dict(FAKE_ANSWER)
 
-        def fake_ask(wav, cur=None, mime="audio/wav"):
+        def fake_ask(wav, cur=None, mime="audio/wav", frame=None):
             calls["ask"].append(wav)
+            calls.setdefault("ask_frames", []).append(None if frame is None else frame.shape)
             return ask_fn() if ask_fn else {"transcript": "وين البطارية", "intent": "find", "target_id": "battery",
                                             "speech": "تمام"}
         app.looker.look = fake_look
@@ -176,6 +177,26 @@ M = cv2.getPerspectiveTransform(np.float32([[0, 0], [W_, 0], [W_, H_], [0, H_]])
 sheet_frame = cv2.warpPerspective(img, M, (1280, 720), borderValue=(90, 90, 90))
 app, said, beeps, calls, ev = session(sheet_frame, {0.4: " ", 1.0: " "}, lambda a, t: [], 2.0)
 check("SPACE on a prepared sheet -> diagram brain", calls["ask"] and not calls["look"], str(calls))
+check("SPACE on a prepared sheet -> the brain ALSO gets the camera image (questions about other things)",
+      calls.get("ask_frames") and calls["ask_frames"][0] is not None, str(calls.get("ask_frames")))
+
+# 4b) open hand kept up while an answer is still coming: no second question, no overlap
+def slow(mode):
+    time.sleep(2.0)
+    return dict(FAKE_ANSWER, series=[])
+
+
+def palm_twice(app_, t):
+    if 0.3 < t < 2.0 or 2.6 < t < 4.6:
+        return [{"x": 600.0, "y": 400.0, "pointing": False, "open": True, "score": 1.0}]
+    return []
+
+
+app, said, beeps, calls, ev = session(SLIDE, {}, palm_twice, 5.0, looker_fn=slow)
+check("palm: no new question while the previous one is being answered", calls["rec"] == 1 and len(calls["look"]) == 1,
+      f"rec={calls['rec']} looks={len(calls['look'])}")
+for p in set((ROOT / "logs").glob("*")) - notes_before:
+    p.unlink()
 
 # 5) Gemini failure -> friendly message, no crash
 def boom(mode):
